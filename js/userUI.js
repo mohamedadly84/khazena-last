@@ -21,11 +21,37 @@ import { UserService } from './userService.js';
 import { UIManager } from './ui.js';
 import { Utils } from './utils.js';
 import { SessionManager } from './sessionManager.js';
+import { ApiClient } from './apiClient.js';
+
+// افتراضيات الدور في الواجهة (مطابقة للسيرفر) — تُستخدم لزر "افتراضيات الدور" وللإضافة بدون تحديد يدوي
+function roleDefaultPermissions(role) {
+  const r = (role || '').toUpperCase();
+  if (r === 'ADMIN') return ['*'];
+  const all = (p) => [`${p}.view`, `${p}.create`, `${p}.update`, `${p}.delete`];
+  const base = [
+    'dashboard.view',
+    ...all('incomes'), ...all('expenses'), ...all('categories'),
+    'statement.view',
+    ...all('cityAuthorities'), ...all('areas'), ...all('landParcels'),
+    'landParcels.documents.view', 'landParcels.documents.upload', 'landParcels.documents.delete',
+    ...all('clients'), ...all('jobFiles'),
+  ];
+  if (r === 'ACCOUNTANT') return [...base, 'reports.view', ...all('employees')];
+  if (r === 'TREASURER') return [...base, 'employees.view'];
+  return [
+    'dashboard.view', 'incomes.view', 'expenses.view', 'categories.view',
+    'statement.view', 'reports.view',
+    'cityAuthorities.view', 'areas.view', 'landParcels.view', 'landParcels.documents.view',
+    'clients.view', 'jobFiles.view', 'employees.view',
+  ];
+}
 
 export const UserUI = {
   selectedUserIdForDelete: null,
   activeSubTab: 'list', // 'list' | 'sessions'
   refreshTimer: null,
+  permissionsCatalog: null,
+  permissionsCatalogPromise: null,
 
   /**
    * تهيئة التفاعلات والأحداث لشاشة إدارة المستخدمين والجلسات
@@ -38,7 +64,160 @@ export const UserUI = {
     this.initDeleteModal();
     this.initResetPasswordModal();
     this.initSessionsRefresh();
+    this.initPermissionsPicker();
     console.log('[UserUI] تم تهيئة شاشة إدارة المستخدمين والمستخدمين المتصلين بنجاح.');
+  },
+
+  /* ---------------- منتقي الصلاحيات التفصيلية ---------------- */
+  async loadPermissionsCatalog() {
+    if (this.permissionsCatalog) return this.permissionsCatalog;
+    if (!this.permissionsCatalogPromise) {
+      this.permissionsCatalogPromise = (async () => {
+        try {
+          const list = await ApiClient.getPermissionsCatalog();
+          if (Array.isArray(list) && list.length) {
+            this.permissionsCatalog = list;
+            return list;
+          }
+        } catch (e) {
+          console.warn('[UserUI] تعذر جلب كتالوج الصلاحيات من السيرفر:', e.message);
+        }
+        // احتياطي: كتالوج محلي مطابقة للسيرفر عشان الفورم يفضل يشتغل حتى لو السيرفر واقع مؤقتاً
+        const fallback = [
+          ['dashboard.view', 'عرض لوحة التحكم', 'لوحة التحكم'],
+          ['users.view', 'عرض المستخدمين', 'المستخدمون'], ['users.create', 'إضافة مستخدم', 'المستخدمون'], ['users.update', 'تعديل مستخدم', 'المستخدمون'], ['users.delete', 'حذف مستخدم', 'المستخدمون'],
+          ['online.view', 'عرض المستخدمين المتصلين', 'المستخدمون'], ['activity.view', 'عرض سجل النشاط', 'المستخدمون'],
+          ['incomes.view', 'عرض الإيرادات', 'الإيرادات'], ['incomes.create', 'إضافة إيراد', 'الإيرادات'], ['incomes.update', 'تعديل إيراد', 'الإيرادات'], ['incomes.delete', 'حذف إيراد', 'الإيرادات'],
+          ['expenses.view', 'عرض المصروفات', 'المصروفات'], ['expenses.create', 'إضافة مصروف', 'المصروفات'], ['expenses.update', 'تعديل مصروف', 'المصروفات'], ['expenses.delete', 'حذف مصروف', 'المصروفات'],
+          ['categories.view', 'عرض التصنيفات', 'التصنيفات'], ['categories.create', 'إضافة تصنيف', 'التصنيفات'], ['categories.update', 'تعديل تصنيف', 'التصنيفات'], ['categories.delete', 'حذف تصنيف', 'التصنيفات'],
+          ['statement.view', 'عرض كشف الحساب', 'التقارير'], ['reports.view', 'عرض التقارير', 'التقارير'],
+          ['financialClosing.view', 'عرض شاشة التقفيل المالي', 'التقفيل المالي'], ['financialClosing.create', 'تنفيذ تقفيل مالي', 'التقفيل المالي'],
+          ['cityAuthorities.view', 'عرض أجهزة المدن', 'أجهزة المدن'], ['cityAuthorities.create', 'إضافة جهاز مدينة', 'أجهزة المدن'], ['cityAuthorities.update', 'تعديل جهاز مدينة', 'أجهزة المدن'], ['cityAuthorities.delete', 'حذف جهاز مدينة', 'أجهزة المدن'],
+          ['areas.view', 'عرض المناطق', 'المناطق'], ['areas.create', 'إضافة منطقة', 'المناطق'], ['areas.update', 'تعديل منطقة', 'المناطق'], ['areas.delete', 'حذف منطقة', 'المناطق'],
+          ['landParcels.view', 'عرض قطع الأراضي', 'قطع الأراضي'], ['landParcels.create', 'إضافة قطعة أرض', 'قطع الأراضي'], ['landParcels.update', 'تعديل قطعة أرض', 'قطع الأراضي'], ['landParcels.delete', 'حذف قطعة أرض', 'قطع الأراضي'],
+          ['landParcels.documents.view', 'عرض/تحميل أوراق قطعة الأرض', 'أوراق قطع الأراضي'], ['landParcels.documents.upload', 'رفع أوراق قطعة الأرض', 'أوراق قطع الأراضي'], ['landParcels.documents.delete', 'حذف أوراق قطعة الأرض', 'أوراق قطع الأراضي'],
+          ['clients.view', 'عرض العملاء', 'العملاء'], ['clients.create', 'إضافة عميل', 'العملاء'], ['clients.update', 'تعديل عميل', 'العملاء'], ['clients.delete', 'حذف عميل', 'العملاء'],
+          ['jobFiles.view', 'عرض بيانات الأعمال', 'بيانات الأعمال'], ['jobFiles.create', 'إضافة بيان أعمال', 'بيانات الأعمال'], ['jobFiles.update', 'تعديل بيان أعمال', 'بيانات الأعمال'], ['jobFiles.delete', 'حذف بيان أعمال', 'بيانات الأعمال'],
+          ['employees.view', 'عرض الموظفين', 'الموظفون'], ['employees.create', 'إضافة موظف', 'الموظفون'], ['employees.update', 'تعديل موظف', 'الموظفون'], ['employees.delete', 'حذف موظف', 'الموظفون'],
+          ['backup.view', 'إنشاء/عرض النسخ الاحتياطي', 'النظام'], ['backup.restore', 'استعادة نسخة احتياطية', 'النظام'],
+          ['settings.view', 'عرض الإعدادات', 'النظام'], ['settings.update', 'تعديل الإعدادات', 'النظام'],
+        ].map(([key, label, group]) => ({ key, label, group }));
+        this.permissionsCatalog = fallback;
+        return fallback;
+      })();
+    }
+    return this.permissionsCatalogPromise;
+  },
+
+  renderPermissionsPicker(selected) {
+    const box = document.getElementById('user-permissions-list');
+    const summary = document.getElementById('user-permissions-summary');
+    const groupEl = document.getElementById('user-permissions-group');
+    if (!box) return;
+    const catalog = this.permissionsCatalog || [];
+    const selectedSet = new Set(Array.isArray(selected) ? selected : []);
+    const isAll = selectedSet.has('*');
+
+    if (!catalog.length) {
+      box.innerHTML = '<p style="margin:0;color:var(--text-muted);font-size:var(--font-size-sm);">لا توجد صلاحيات متاحة حالياً.</p>';
+      return;
+    }
+
+    const groups = new Map();
+    catalog.forEach(p => {
+      const g = p.group || 'عام';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(p);
+    });
+
+    box.innerHTML = Array.from(groups.entries()).map(([groupName, items]) => `
+      <div style="margin-bottom:0.75rem;">
+        <div style="font-weight:700;font-size:var(--font-size-sm);color:var(--color-primary);border-bottom:1px solid var(--color-border);padding-bottom:0.25rem;margin-bottom:0.4rem;">${Utils.escapeHtml(groupName)}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0.25rem 0.75rem;">
+          ${items.map(p => `
+            <label style="display:flex;align-items:center;gap:0.4rem;font-size:var(--font-size-sm);cursor:pointer;padding:0.15rem 0;">
+              <input type="checkbox" class="user-permission-checkbox" value="${Utils.escapeHtml(p.key)}" ${isAll || selectedSet.has(p.key) ? 'checked' : ''} ${isAll ? 'disabled' : ''}>
+              <span>${Utils.escapeHtml(p.label)}</span>
+            </label>`).join('')}
+        </div>
+      </div>`).join('');
+
+    box.querySelectorAll('.user-permission-checkbox').forEach(cb => {
+      cb.addEventListener('change', () => this.updatePermissionsSummary());
+    });
+    if (groupEl) groupEl.dataset.isAll = isAll ? 'true' : 'false';
+    this.updatePermissionsSummary();
+  },
+
+  updatePermissionsSummary() {
+    const summary = document.getElementById('user-permissions-summary');
+    const groupEl = document.getElementById('user-permissions-group');
+    if (!summary) return;
+    const role = (document.getElementById('user-role')?.value || '').toUpperCase();
+    const selected = this.getSelectedPermissions();
+    if (role === 'ADMIN' || (selected && selected.includes('*'))) {
+      summary.textContent = '👑 مدير النظام: له كل الصلاحيات تلقائياً (لا حاجة للتحديد).';
+    } else {
+      summary.textContent = `تم تحديد ${selected ? selected.length : 0} صلاحية من ${(this.permissionsCatalog || []).length}.`;
+    }
+    if (groupEl) groupEl.style.opacity = role === 'ADMIN' ? '0.55' : '1';
+  },
+
+  getSelectedPermissions() {
+    const role = (document.getElementById('user-role')?.value || '').toUpperCase();
+    if (role === 'ADMIN') return ['*'];
+    const checked = Array.from(document.querySelectorAll('.user-permission-checkbox:checked')).map(cb => cb.value);
+    return checked;
+  },
+
+  setSelectedPermissions(list) {
+    const set = new Set(Array.isArray(list) ? list : []);
+    const isAll = set.has('*');
+    document.querySelectorAll('.user-permission-checkbox').forEach(cb => {
+      cb.checked = isAll || set.has(cb.value);
+      cb.disabled = isAll;
+    });
+    const groupEl = document.getElementById('user-permissions-group');
+    if (groupEl) groupEl.dataset.isAll = isAll ? 'true' : 'false';
+    this.updatePermissionsSummary();
+  },
+
+  initPermissionsPicker() {
+    const roleSelect = document.getElementById('user-role');
+    if (roleSelect) {
+      roleSelect.addEventListener('change', () => {
+        const role = roleSelect.value.toUpperCase();
+        if (role === 'ADMIN') {
+          this.setSelectedPermissions(['*']);
+        } else {
+          document.querySelectorAll('.user-permission-checkbox').forEach(cb => { cb.disabled = false; });
+          const groupEl = document.getElementById('user-permissions-group');
+          if (groupEl) groupEl.dataset.isAll = 'false';
+          this.updatePermissionsSummary();
+        }
+      });
+    }
+    const selectAll = document.getElementById('btn-select-all-permissions');
+    if (selectAll) selectAll.addEventListener('click', () => {
+      document.querySelectorAll('.user-permission-checkbox').forEach(cb => { cb.checked = true; cb.disabled = false; });
+      this.updatePermissionsSummary();
+    });
+    const clearAll = document.getElementById('btn-clear-all-permissions');
+    if (clearAll) clearAll.addEventListener('click', () => {
+      document.querySelectorAll('.user-permission-checkbox').forEach(cb => { cb.checked = false; cb.disabled = false; });
+      this.updatePermissionsSummary();
+    });
+    const defaults = document.getElementById('btn-role-default-permissions');
+    if (defaults) defaults.addEventListener('click', () => {
+      const role = (document.getElementById('user-role')?.value || 'VIEWER').toUpperCase();
+      this.setSelectedPermissions(roleDefaultPermissions(role));
+    });
+    // تحميل الكتالوج مسبقاً عشان يظهر فور فتح المودال
+    this.loadPermissionsCatalog().then(() => {
+      if (!document.querySelector('.user-permission-checkbox')) {
+        this.renderPermissionsPicker(roleDefaultPermissions(document.getElementById('user-role')?.value || 'VIEWER'));
+      }
+    }).catch(() => {});
   },
 
   /**
@@ -185,9 +364,9 @@ export const UserUI = {
       tr.innerHTML = `
         <td style="font-weight: 700;">${index + 1}</td>
         <td>
-          <div style="font-weight: 700; color: var(--color-primary);">${this.escapeHtml(user.username)}</div>
+          <div style="font-weight: 700; color: var(--color-primary);">${Utils.escapeHtml(user.username)}</div>
         </td>
-        <td>${this.escapeHtml(user.fullName || '—')}</td>
+        <td>${Utils.escapeHtml(user.fullName || '—')}</td>
         <td>${roleBadge}</td>
         <td>${connectionBadge}</td>
         <td>${statusBadge}</td>
@@ -197,7 +376,7 @@ export const UserUI = {
             <button type="button" class="btn-action btn-edit edit-user-btn" data-id="${user.id}" title="تعديل">
               ✏️ تعديل
             </button>
-            <button type="button" class="btn-action reset-password-btn" data-id="${user.id}" data-username="${this.escapeHtml(user.username)}" title="إعادة تعيين كلمة السر">
+            <button type="button" class="btn-action reset-password-btn" data-id="${user.id}" data-username="${Utils.escapeHtml(user.username)}" title="إعادة تعيين كلمة السر">
               🔑 كلمة السر
             </button>
             <button type="button" class="btn-action ${toggleBtnClass} toggle-user-btn" data-id="${user.id}" data-active="${user.active !== false}" title="${toggleBtnText}">
@@ -248,10 +427,10 @@ export const UserUI = {
       tr.innerHTML = `
         <td style="font-weight: 700;">${index + 1}</td>
         <td>
-          <span style="font-weight: 700; color: var(--color-primary);">${this.escapeHtml(session.username)}</span>
+          <span style="font-weight: 700; color: var(--color-primary);">${Utils.escapeHtml(session.username)}</span>
           ${isCurrent ? '<span style="font-size: 0.75rem; background: rgba(37, 99, 235, 0.15); color: #2563eb; padding: 0.15rem 0.4rem; border-radius: 4px; margin-right: 0.4rem; font-weight: 600;">أنت (الحالي)</span>' : ''}
         </td>
-        <td>${this.escapeHtml(session.fullName || session.name || '—')}</td>
+        <td>${Utils.escapeHtml(session.fullName || session.name || '—')}</td>
         <td>${roleBadge}</td>
         <td style="font-size: var(--font-size-xs); color: var(--text-muted);">${formattedLogin}</td>
         <td style="font-size: var(--font-size-xs); color: var(--text-muted);">${formattedLastAct}</td>
@@ -259,7 +438,7 @@ export const UserUI = {
         <td>${statusBadge}</td>
         <td>
           ${!isCurrent ? `
-            <button type="button" class="btn-action terminate-session-btn" data-username="${this.escapeHtml(session.username)}" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.3);" title="إنهاء الجلسة">
+            <button type="button" class="btn-action terminate-session-btn" data-username="${Utils.escapeHtml(session.username)}" style="color: #ef4444; border-color: rgba(239, 68, 68, 0.3);" title="إنهاء الجلسة">
               🔌 إنهاء الجلسة
             </button>
           ` : '<span style="font-size: var(--font-size-xs); color: var(--text-muted);">جلسة نشطة</span>'}
@@ -300,7 +479,7 @@ export const UserUI = {
       case 'VIEWER':
         return '<span class="role-badge role-viewer">👁️ مشاهد</span>';
       default:
-        return `<span class="role-badge">${this.escapeHtml(role)}</span>`;
+        return `<span class="role-badge">${Utils.escapeHtml(role)}</span>`;
     }
   },
 
@@ -398,9 +577,9 @@ export const UserUI = {
 
     form.reset();
     document.getElementById('user-id').value = '';
-    
+
     if (modalTitle) modalTitle.textContent = 'إضافة مستخدم جديد';
-    
+
     if (usernameInput) {
       usernameInput.disabled = false;
       usernameInput.required = true;
@@ -420,6 +599,12 @@ export const UserUI = {
       alertBox.className = 'alert-box';
       alertBox.textContent = '';
     }
+
+    // افتراضيات الدور الحالي المختار في الفورم (الافتراضي VIEWER)
+    const roleNow = (document.getElementById('user-role')?.value || 'VIEWER').toUpperCase();
+    this.loadPermissionsCatalog().then(() => {
+      this.renderPermissionsPicker(roleDefaultPermissions(roleNow));
+    }).catch(() => {});
 
     modal.classList.add('show');
   },
@@ -467,6 +652,13 @@ export const UserUI = {
 
       if (roleSelect) roleSelect.value = (user.role || 'VIEWER').toUpperCase();
       if (activeSelect) activeSelect.value = user.active !== false ? 'true' : 'false';
+
+      // الصلاحيات الحالية للمستخدم — لو قديمة ومفيش قايمة، اعرض افتراضيات دوره
+      await this.loadPermissionsCatalog();
+      const currentPerms = Array.isArray(user.permissions) && user.permissions.length
+        ? user.permissions
+        : roleDefaultPermissions(user.role);
+      this.renderPermissionsPicker(currentPerms);
 
       if (alertBox) {
         alertBox.className = 'alert-box';
@@ -520,17 +712,18 @@ export const UserUI = {
     const password = document.getElementById('user-password').value;
     const role = document.getElementById('user-role').value;
     const active = document.getElementById('user-active').value === 'true';
+    const permissions = this.getSelectedPermissions();
 
     try {
       if (saveBtn) saveBtn.disabled = true;
 
       if (id) {
         // عملية تعديل
-        await UserService.updateUser(id, { fullName, role, active, password });
+        await UserService.updateUser(id, { fullName, role, active, password, permissions });
         UIManager.showToast(MESSAGES.USER_UPDATE_SUCCESS || 'تم تعديل بيانات المستخدم بنجاح', 'success');
       } else {
         // عملية إضافة
-        await UserService.addUser({ username, fullName, password, role, active });
+        await UserService.addUser({ username, fullName, password, role, active, permissions });
         UIManager.showToast(MESSAGES.USER_ADD_SUCCESS || 'تم إضافة المستخدم بنجاح', 'success');
       }
 
@@ -724,15 +917,5 @@ export const UserUI = {
    * @param {string} str 
    * @returns {string}
    */
-  escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
 };
 
-console.log('[UserUI] تم تحميل وحدة الواجهة المدمجة لإدارة المستخدمين بنجاح.');

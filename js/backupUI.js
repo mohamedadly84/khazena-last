@@ -138,7 +138,7 @@ export const BackupUI = {
 
       // 3. تحديث واجهة البطاقة وإظهار رسالة النجاح
       this.updateBackupCardInfo();
-      this.showToast(MESSAGES.BACKUP_CREATE_SUCCESS, 'success');
+      UIManager.showToast(MESSAGES.BACKUP_CREATE_SUCCESS, 'success');
 
     } catch (error) {
       console.error('[BackupUIError] فشل إنشاء النسخة الاحتياطية:', error);
@@ -146,7 +146,7 @@ export const BackupUI = {
         alertBox.textContent = error.message || MESSAGES.SYSTEM_ERROR;
         alertBox.style.display = 'block';
       } else {
-        this.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
+        UIManager.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
       }
     }
   },
@@ -195,7 +195,7 @@ export const BackupUI = {
           alertBox.style.display = 'block';
         }
         
-        this.showToast(errorMsg, 'danger');
+        UIManager.showToast(errorMsg, 'danger');
         
         // إعادة تعيين مدخل الملف
         event.target.value = '';
@@ -204,7 +204,7 @@ export const BackupUI = {
     };
 
     reader.onerror = () => {
-      this.showToast(MESSAGES.INVALID_BACKUP_FILE, 'danger');
+      UIManager.showToast(MESSAGES.INVALID_BACKUP_FILE, 'danger');
       event.target.value = '';
       this.pendingRestoreData = null;
     };
@@ -235,7 +235,7 @@ export const BackupUI = {
       this.updateBackupCardInfo();
 
       // 4. إظهار الإشعار الناجح
-      this.showToast(MESSAGES.BACKUP_RESTORE_SUCCESS, 'success');
+      UIManager.showToast(MESSAGES.BACKUP_RESTORE_SUCCESS, 'success');
 
       // 5. تحديث كافة شاشات البرنامج
       this.refreshAllAppScreens();
@@ -251,7 +251,7 @@ export const BackupUI = {
         alertBox.style.display = 'block';
       }
 
-      this.showToast(errorMsg, 'danger');
+      UIManager.showToast(errorMsg, 'danger');
     }
   },
 
@@ -328,18 +328,5 @@ export const BackupUI = {
     }
   },
 
-  /**
-   * عرض الإشعارات
-   * @param {string} message 
-   * @param {string} type 
-   */
-  showToast(message, type = 'info') {
-    if (UIManager && typeof UIManager.showToast === 'function') {
-      UIManager.showToast(message, type);
-    } else {
-      alert(message);
-    }
-  }
 };
 
-console.log('[BackupUI] تم تحميل ملف واجهة المستند المستقلة للنسخ الاحتياطي بنجاح.');

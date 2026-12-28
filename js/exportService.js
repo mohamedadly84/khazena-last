@@ -22,6 +22,7 @@
  */
 
 import * as XLSX from 'xlsx';
+import { Utils } from './utils.js';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -64,7 +65,7 @@ export const ExportService = {
         const alignStyle = col.align ? `text-align: ${col.align};` : 'text-align: center;';
         const colorClass = col.colorClass ? `class="${col.colorClass}"` : '';
 
-        return `<td style="${alignStyle}" ${colorClass}>${this.escapeHtml(String(val))}</td>`;
+        return `<td style="${alignStyle}" ${colorClass}>${Utils.escapeHtml(String(val))}</td>`;
       }).join('');
 
       const bgClass = index % 2 === 0 ? 'even-row' : 'odd-row';
@@ -132,7 +133,7 @@ export const ExportService = {
       <html dir="rtl" lang="ar">
       <head>
         <meta charset="UTF-8">
-        <title>${this.escapeHtml(title)} - برنامج إدارة الخزينة</title>
+        <title>${Utils.escapeHtml(title)} - برنامج إدارة الخزينة</title>
         <style>
           @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap');
           
@@ -301,12 +302,12 @@ export const ExportService = {
           <div class="print-header-brand">
             ${companyLogo ? `<img src="${companyLogo}" alt="Company Logo" style="max-height: 55px; max-width: 130px; object-fit: contain;">` : `<div style="font-size: 28px;">🏛️</div>`}
             <div class="print-header-title">
-              <h1>${this.escapeHtml(companyName)}</h1>
+              <h1>${Utils.escapeHtml(companyName)}</h1>
               <p>برنامج إدارة الخزينة والمشروعات</p>
             </div>
           </div>
           <div style="text-align: left;">
-            <h2 style="font-size: 18px; color: #2563eb; font-weight: 800;">${this.escapeHtml(title)}</h2>
+            <h2 style="font-size: 18px; color: #2563eb; font-weight: 800;">${Utils.escapeHtml(title)}</h2>
           </div>
         </div>
 
@@ -314,7 +315,7 @@ export const ExportService = {
         <div class="print-meta-card">
           <div class="meta-item">
             <span class="meta-label">الفترة الزمنية: </span>
-            <span class="meta-value">${this.escapeHtml(periodText)}</span>
+            <span class="meta-value">${Utils.escapeHtml(periodText)}</span>
           </div>
           <div class="meta-item">
             <span class="meta-label">تاريخ الإنشاء: </span>
@@ -362,13 +363,13 @@ export const ExportService = {
     const companyName = companyInfo && companyInfo.name ? companyInfo.name : 'برنامج إدارة الخزينة';
     const companyLogo = companyInfo && companyInfo.logo ? companyInfo.logo : '';
 
-    const fileNumber = this.escapeHtml(job?.fileNumber || '-');
-    const cityName = this.escapeHtml(city?.name || '-');
-    const areaName = this.escapeHtml(area?.name || '-');
-    const parcelNum = this.escapeHtml(parcel?.parcelNumber || '-');
-    const clientName = this.escapeHtml(client?.name || '-');
-    const clientPhone = this.escapeHtml(client?.phone || '-');
-    const statement = this.escapeHtml(job?.jobStatement || '-');
+    const fileNumber = Utils.escapeHtml(job?.fileNumber || '-');
+    const cityName = Utils.escapeHtml(city?.name || '-');
+    const areaName = Utils.escapeHtml(area?.name || '-');
+    const parcelNum = Utils.escapeHtml(parcel?.parcelNumber || '-');
+    const clientName = Utils.escapeHtml(client?.name || '-');
+    const clientPhone = Utils.escapeHtml(client?.phone || '-');
+    const statement = Utils.escapeHtml(job?.jobStatement || '-');
 
     const revFormatted = `${this.formatCurrency(totalRevenue)} ج.م`;
     const expFormatted = `${this.formatCurrency(totalExpense)} ج.م`;
@@ -386,10 +387,10 @@ export const ExportService = {
       return `
         <tr class="${bgClass}">
           <td style="text-align: center;">${typeLabel}</td>
-          <td style="text-align: center; font-weight: bold;">${this.escapeHtml(String(tx.opNum || '-'))}</td>
+          <td style="text-align: center; font-weight: bold;">${Utils.escapeHtml(String(tx.opNum || '-'))}</td>
           <td style="text-align: center;">${this.formatDate(tx.date)}</td>
-          <td style="text-align: right;">${this.escapeHtml(tx.category || '-')}</td>
-          <td style="text-align: right;">${this.escapeHtml(tx.desc || '-')}</td>
+          <td style="text-align: right;">${Utils.escapeHtml(tx.category || '-')}</td>
+          <td style="text-align: right;">${Utils.escapeHtml(tx.desc || '-')}</td>
           <td style="text-align: left; ${colorStyle}">${amountStr}</td>
         </tr>
       `;
@@ -581,7 +582,7 @@ export const ExportService = {
           <div class="print-header-brand">
             ${companyLogo ? `<img src="${companyLogo}" alt="Company Logo" style="max-height: 55px; max-width: 130px; object-fit: contain;">` : `<div style="font-size: 28px;">📁</div>`}
             <div class="print-header-title">
-              <h1>${this.escapeHtml(companyName)}</h1>
+              <h1>${Utils.escapeHtml(companyName)}</h1>
               <p>تقرير الملخص المالي لبيان الأعمال | ملف ${fileNumber}</p>
             </div>
           </div>
@@ -934,15 +935,5 @@ export const ExportService = {
    * @param {string} str 
    * @returns {string}
    */
-  escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
 };
 
-console.log('[ExportService] تم تحميل وحدة خدمات التصدير والطباعة المستقلة بنجاح.');

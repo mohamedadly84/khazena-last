@@ -23,6 +23,7 @@
  */
 
 import { MESSAGES } from './messages.js';
+import { Utils } from './utils.js';
 import { ExpenseService } from './expenseService.js';
 import { CompanyService } from './companyService.js';
 import { TafqeetService } from './tafqeetService.js';
@@ -37,10 +38,12 @@ import { ClientService } from './clientService.js';
 import { EmployeeService } from './employeeService.js';
 import { FinancialClosingService } from './financialClosingService.js';
 import { ExecutiveDashboardUI } from './executiveDashboardUI.js';
+import { ApiClient } from './apiClient.js';
 
 export const ExpenseUI = {
   // متغير لحفظ معرف المصروف الجاري حذفه
   pendingDeleteId: null,
+  currentExpenseType: 'general',
 
   /**
    * تهيئة أحداث واجهة شاشة المصروفات
@@ -108,6 +111,16 @@ export const ExpenseUI = {
       });
     }
 
+    // أحداث اختيار نوع المصروف: عام / يخص بيان أعمال / صرف عهدة لموظف
+    document.querySelectorAll('input[name="expense-type"]').forEach((radio) => {
+      radio.addEventListener('change', () => this.setExpenseType(radio.value));
+    });
+
+    const employeeSelect = document.getElementById('expense-employee-id');
+    if (employeeSelect) {
+      employeeSelect.addEventListener('change', () => this.updateCustodyBalanceHint());
+    }
+
     // أحداث نافذة تأكيد الحذف
     const confirmDeleteBtn = document.getElementById('confirm-expense-delete-btn');
     if (confirmDeleteBtn) {
@@ -133,6 +146,74 @@ export const ExpenseUI = {
           CategoryUI.openAddModal();
         }
       });
+    }
+  },
+
+  /**
+   * ضبط نوع المصروف وإظهار الحقول اللازمة له فقط.
+   * الأنواع: general = مصروف عام، job = يخص بيان أعمال، custody = صرف عهدة لموظف.
+   */
+  setExpenseType(type) {
+    const normalized = ['general', 'job', 'custody'].includes(type) ? type : 'general';
+    this.currentExpenseType = normalized;
+
+    const radio = document.querySelector(`input[name="expense-type"][value="${normalized}"]`);
+    if (radio) radio.checked = true;
+
+    const jobSection = document.getElementById('expense-job-section');
+    const employeeGroup = document.getElementById('expense-employee-group');
+    const categoryGroup = document.getElementById('expense-category-group');
+    const hint = document.getElementById('expense-type-hint');
+    const employeeSelect = document.getElementById('expense-employee-id');
+    const categorySelect = document.getElementById('expense-category');
+
+    const isJob = normalized === 'job';
+    const isCustody = normalized === 'custody';
+
+    if (jobSection) jobSection.hidden = !isJob;
+    if (employeeGroup) employeeGroup.hidden = !isCustody;
+    // العهدة تُصنّف تلقائياً على الخادم؛ لا حاجة لإجبار المستخدم على اختيار فئة لها
+    if (categoryGroup) categoryGroup.hidden = isCustody;
+    if (categorySelect) categorySelect.required = !isCustody;
+    if (employeeSelect) employeeSelect.required = isCustody;
+
+    if (hint) {
+      hint.textContent = isJob
+        ? 'مصروف بيان أعمال: اختر الجهاز ثم المنطقة ثم القطعة ثم بيان الأعمال ثم الفئة والمبلغ.'
+        : isCustody
+          ? 'صرف عهدة: اختر الموظف المستلم فقط. يُسجّل السجل عهدة جديدة له بدون ضريبة قيمة مضافة.'
+          : 'مصروف عام: يكفي إدخال الفئة والبيان والمبلغ.';
+    }
+
+    if (!isCustody) this.clearCustodyBalanceHint();
+    if (isCustody) this.updateCustodyBalanceHint();
+  },
+
+  getExpenseType() {
+    const checked = document.querySelector('input[name="expense-type"]:checked');
+    return checked?.value || this.currentExpenseType || 'general';
+  },
+
+  clearCustodyBalanceHint() {
+    const hint = document.getElementById('expense-employee-balance');
+    if (hint) hint.textContent = '';
+  },
+
+  async updateCustodyBalanceHint() {
+    const hint = document.getElementById('expense-employee-balance');
+    const employeeSelect = document.getElementById('expense-employee-id');
+    if (!hint || !employeeSelect || this.getExpenseType() !== 'custody' || !employeeSelect.value) {
+      this.clearCustodyBalanceHint();
+      return;
+    }
+
+    try {
+      const statement = await ApiClient.getEmployeeCustodyStatement(employeeSelect.value, {});
+      const balance = Number(statement?.totals?.remainingBalance || 0);
+      const formatted = balance.toLocaleString('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      hint.textContent = `رصيد عهدة الموظف الحالي قبل هذا الصرف: ${formatted} ج.م`;
+    } catch (err) {
+      hint.textContent = 'تعذر تحميل رصيد العهدة الحالي؛ تحقق من الاتصال قبل الحفظ.';
     }
   },
 
@@ -190,7 +271,7 @@ export const ExpenseUI = {
       if (parcelSelect) parcelSelect.innerHTML = '<option value="">-- اختر القطعة --</option>';
       if (jobFileSelect) {
         const allJobs = await JobFileService.getAll();
-        jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
+        jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
           allJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
       }
       this.hideJobPreview();
@@ -205,7 +286,7 @@ export const ExpenseUI = {
     if (jobFileSelect) {
       const allJobs = await JobFileService.getAll();
       const cityJobs = allJobs.filter(j => Number(j.cityAuthorityId) === Number(cityId));
-      jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
+      jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
         cityJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
     }
     this.hideJobPreview();
@@ -226,7 +307,7 @@ export const ExpenseUI = {
         const cityId = document.getElementById('expense-city-id')?.value;
         const allJobs = await JobFileService.getAll();
         const cityJobs = cityId ? allJobs.filter(j => Number(j.cityAuthorityId) === Number(cityId)) : allJobs;
-        jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
+        jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
           cityJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
       }
       this.hideJobPreview();
@@ -240,7 +321,7 @@ export const ExpenseUI = {
     if (jobFileSelect) {
       const allJobs = await JobFileService.getAll();
       const areaJobs = allJobs.filter(j => Number(j.areaId) === Number(areaId));
-      jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
+      jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
         areaJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
     }
     this.hideJobPreview();
@@ -257,7 +338,7 @@ export const ExpenseUI = {
     if (!parcelId) {
       const areaId = document.getElementById('expense-area-id')?.value;
       const filteredJobs = areaId ? allJobs.filter(j => Number(j.areaId) === Number(areaId)) : allJobs;
-      jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
+      jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
         filteredJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
       this.hideJobPreview();
       return;
@@ -265,7 +346,7 @@ export const ExpenseUI = {
 
     const filteredJobs = allJobs.filter(j => Number(j.landParcelId) === Number(parcelId));
 
-    jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
+    jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
       filteredJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
 
     this.hideJobPreview();
@@ -310,7 +391,7 @@ export const ExpenseUI = {
    */
   async openAddModal() {
     if (SessionManager.isReadOnly()) {
-      this.showToast('عفواً، لا تملك صلاحية الإضافة (حساب مشاهد فقط)', 'danger');
+      Utils.showToast('عفواً، لا تملك صلاحية الإضافة (حساب مشاهد فقط)', 'danger');
       return;
     }
     this.resetForm();
@@ -335,6 +416,7 @@ export const ExpenseUI = {
     // تعبئة قائمة أجهزة المدن والموظفين
     await this.populateCityDropdown();
     await this.populateEmployeeDropdown();
+    this.setExpenseType('general');
 
     // إظهار النافذة المنبثقة
     const modal = document.getElementById('expense-modal');
@@ -361,7 +443,7 @@ export const ExpenseUI = {
 
     if (jobFileSelect) {
       const allJobs = await JobFileService.getAll();
-      jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
+      jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
         allJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
     }
     this.hideJobPreview();
@@ -373,13 +455,13 @@ export const ExpenseUI = {
    */
   async openEditModal(id) {
     if (SessionManager.isReadOnly()) {
-      this.showToast('عفواً، لا تملك صلاحية التعديل (حساب مشاهد فقط)', 'danger');
+      Utils.showToast('عفواً، لا تملك صلاحية التعديل (حساب مشاهد فقط)', 'danger');
       return;
     }
     try {
       const expense = await ExpenseService.getExpenseById(id);
       if (!expense) {
-        this.showToast('لم يتم العثور على سجل المصروف المطلوب', 'danger');
+        Utils.showToast('لم يتم العثور على سجل المصروف المطلوب', 'danger');
         return;
       }
 
@@ -399,6 +481,10 @@ export const ExpenseUI = {
       // تحميل الهيكل الهرمي لبيان الأعمال وقائمة الموظفين
       await this.populateJobDropdownHierarchy(expense.jobFileId);
       await this.populateEmployeeDropdown(expense.employeeId);
+
+      const editType = expense.employeeId ? 'custody' : (expense.jobFileId ? 'job' : 'general');
+      document.getElementById('expense-category').value = expense.categoryId || '';
+      this.setExpenseType(editType);
 
       const modal = document.getElementById('expense-modal');
       if (modal) modal.classList.add('show');
@@ -426,7 +512,7 @@ export const ExpenseUI = {
     if (!selectedJobFileId) {
       if (jobFileSelect) {
         const allJobs = await JobFileService.getAll();
-        jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
+        jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
           allJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
         jobFileSelect.value = '';
       }
@@ -481,7 +567,7 @@ export const ExpenseUI = {
 
     try {
       const employees = await EmployeeService.getAll();
-      empSelect.innerHTML = '<option value="">-- اختر الموظف (اختياري) --</option>' +
+      empSelect.innerHTML = '<option value="">-- اختر الموظف --</option>' +
         employees.map(e => `<option value="${e.id}">${e.name}${e.jobTitle ? ` (${e.jobTitle})` : ''}</option>`).join('');
 
       if (selectedEmployeeId) {
@@ -502,6 +588,12 @@ export const ExpenseUI = {
     const idInput = document.getElementById('expense-id');
     if (idInput) idInput.value = '';
 
+    const jobFileSelect = document.getElementById('expense-job-file-id');
+    if (jobFileSelect) jobFileSelect.value = '';
+    const employeeSelect = document.getElementById('expense-employee-id');
+    if (employeeSelect) employeeSelect.value = '';
+
+    this.setExpenseType('general');
     this.hideJobPreview();
     this.hideFormAlert();
   },
@@ -519,16 +611,31 @@ export const ExpenseUI = {
     }
 
     const id = document.getElementById('expense-id').value;
-    const jobFileId = document.getElementById('expense-job-file-id')?.value;
+    const expenseType = this.getExpenseType();
+    const rawJobFileId = document.getElementById('expense-job-file-id')?.value;
     const categoryId = document.getElementById('expense-category').value;
     const description = document.getElementById('expense-description').value;
     const amount = document.getElementById('expense-amount').value;
     const date = document.getElementById('expense-date').value;
-    const employeeId = document.getElementById('expense-employee-id')?.value;
+    const rawEmployeeId = document.getElementById('expense-employee-id')?.value;
     const notes = document.getElementById('expense-notes').value;
 
-    // --- التحقق من الحقول الإلزامية بحسب الشروط ---
-    if (!categoryId) {
+    // نوع واحد فقط لكل مصروف: لا جمع بين بيان أعمال وعهدة، والعهدة بلا فئة اجبارية
+    const jobFileId = expenseType === 'job' ? rawJobFileId : '';
+    const employeeId = expenseType === 'custody' ? rawEmployeeId : '';
+
+    // --- التحقق من الحقول الإلزامية بحسب النوع ---
+    if (expenseType === 'job' && !jobFileId) {
+      this.showFormAlert('اختر بيان الأعمال أولاً بالتسلسل: الجهاز ثم المنطقة ثم القطعة ثم رقم بيان الأعمال.', 'danger');
+      return;
+    }
+
+    if (expenseType === 'custody' && !employeeId) {
+      this.showFormAlert('اختر الموظف المستلم للعهدة.', 'danger');
+      return;
+    }
+
+    if (expenseType !== 'custody' && !categoryId) {
       this.showFormAlert(MESSAGES.CATEGORY_REQUIRED, 'danger');
       return;
     }
@@ -550,9 +657,10 @@ export const ExpenseUI = {
     }
 
     const payload = {
+      expenseType,
       jobFileId,
       employeeId,
-      categoryId,
+      categoryId: expenseType === 'custody' ? '' : categoryId,
       description,
       amount: numericAmount,
       date,
@@ -563,11 +671,11 @@ export const ExpenseUI = {
       if (id) {
         // عملية تعديل
         await ExpenseService.updateExpense(id, payload);
-        this.showToast(MESSAGES.EXPENSE_UPDATE_SUCCESS, 'success');
+        Utils.showToast(MESSAGES.EXPENSE_UPDATE_SUCCESS, 'success');
       } else {
         // عملية إضافة جديدة
         await ExpenseService.addExpense(payload);
-        this.showToast(MESSAGES.EXPENSE_ADD_SUCCESS, 'success');
+        Utils.showToast(MESSAGES.EXPENSE_ADD_SUCCESS, 'success');
       }
 
       this.closeModal();
@@ -631,16 +739,16 @@ export const ExpenseUI = {
 
         rowsHTML += `
           <tr ${isLocked ? 'style="background-color: rgba(239, 68, 68, 0.04);"' : ''}>
-            <td><span class="badge-op-number badge-op-expense">${this.escapeHTML(exp.operationNumber)}</span> ${lockedBadge}</td>
-            <td><span class="badge-category" style="background-color: #fef2f2; color: #991b1b; font-weight: bold;">${this.escapeHTML(exp.jobFileNumber)}</span></td>
-            <td>${this.escapeHTML(exp.date || '')}</td>
-            <td><span class="badge-category">${this.escapeHTML(exp.categoryName || '')}</span></td>
+            <td><span class="badge-op-number badge-op-expense">${Utils.escapeHtml(exp.operationNumber)}</span> ${lockedBadge}</td>
+            <td><span class="badge-category" style="background-color: #fef2f2; color: #991b1b; font-weight: bold;">${Utils.escapeHtml(exp.jobFileNumber)}</span></td>
+            <td>${Utils.escapeHtml(exp.date || '')}</td>
+            <td><span class="badge-category">${Utils.escapeHtml(exp.categoryName || '')}</span></td>
             <td>
-              <strong>${this.escapeHTML(exp.description || '')}</strong>
-              ${exp.clientName ? `<br><small style="color: var(--text-muted);">👤 ${this.escapeHTML(exp.clientName)} (${this.escapeHTML(exp.cityAuthorityName)})</small>` : ''}
+              <strong>${Utils.escapeHtml(exp.description || '')}</strong>
+              ${exp.clientName ? `<br><small style="color: var(--text-muted);">👤 ${Utils.escapeHtml(exp.clientName)} (${Utils.escapeHtml(exp.cityAuthorityName)})</small>` : ''}
             </td>
             <td><span class="amount-expense">${formattedAmount}</span></td>
-            <td>${this.escapeHTML(exp.notes || '-')}</td>
+            <td>${Utils.escapeHtml(exp.notes || '-')}</td>
             <td class="actions-cell">${actionsHtml}</td>
           </tr>
         `;
@@ -683,7 +791,7 @@ export const ExpenseUI = {
       const expenses = await ExpenseService.getAllExpenses();
       const exp = expenses.find(e => Number(e.id) === Number(id));
       if (!exp) {
-        this.showToast('سجل المصروف غير موجود', 'danger');
+        Utils.showToast('سجل المصروف غير موجود', 'danger');
         return;
       }
 
@@ -763,7 +871,7 @@ export const ExpenseUI = {
    */
   askDeleteConfirmation(id) {
     if (SessionManager.isReadOnly()) {
-      this.showToast('عفواً، لا تملك صلاحية الحذف (حساب مشاهد فقط)', 'danger');
+      Utils.showToast('عفواً، لا تملك صلاحية الحذف (حساب مشاهد فقط)', 'danger');
       return;
     }
     this.pendingDeleteId = id;
@@ -787,13 +895,13 @@ export const ExpenseUI = {
 
     try {
       await ExpenseService.deleteExpense(this.pendingDeleteId);
-      this.showToast(MESSAGES.EXPENSE_DELETE_SUCCESS, 'success');
+      Utils.showToast(MESSAGES.EXPENSE_DELETE_SUCCESS, 'success');
       this.closeDeleteModal();
       await this.renderExpensesTable();
       await this.updateDashboardMetrics();
     } catch (err) {
       console.error('[ExpenseUI] خطأ أثناء الحذف:', err);
-      this.showToast(MESSAGES.SYSTEM_ERROR, 'danger');
+      Utils.showToast(MESSAGES.SYSTEM_ERROR, 'danger');
     } finally {
       this.pendingDeleteId = null;
     }
@@ -859,44 +967,11 @@ export const ExpenseUI = {
     }
   },
 
-  /**
-   * عرض إشعار عائم تنبيهي
-   * @param {string} message 
-   * @param {string} type 
-   */
-  showToast(message, type = 'info') {
-    const toast = document.getElementById('toast-notification');
-    const toastMsg = document.getElementById('toast-message');
-    const toastIcon = document.getElementById('toast-icon');
-
-    if (toast && toastMsg) {
-      toastMsg.textContent = message;
-      if (toastIcon) {
-        toastIcon.textContent = type === 'success' ? '✓' : 'ℹ️';
-      }
-      toast.classList.add('show');
-
-      if (this.toastTimer) clearTimeout(this.toastTimer);
-      this.toastTimer = setTimeout(() => {
-        toast.classList.remove('show');
-      }, 3500);
-    }
-  },
 
   /**
    * حماية وتحصين النصوص لتفادي ثغرات XSS
    * @param {string} str 
    * @returns {string}
    */
-  escapeHTML(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
 };
 
-console.log('[ExpenseUI] تم تحميل وحدة الواجهة الخاصة بإدارة المصروفات (Phase 5) بنجاح.');

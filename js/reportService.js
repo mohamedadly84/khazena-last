@@ -57,14 +57,6 @@ export const ReportService = {
   },
 
   /**
-   * فرز المصفوفة تصاعدياً عبر المحرك المركزي BusinessEngine
-   * @param {Array} array 
-   */
-  sortItemsAscending(array) {
-    BusinessEngine.sortTransactionsAscending(array);
-  },
-
-  /**
    * جلب التصنيفات المتاحة لقائمة الخيارات في الفلاتر
    * @returns {Promise<Array>} قائمة كافة التصنيفات
    */
@@ -73,4 +65,3 @@ export const ReportService = {
   }
 };
 
-console.log('[ReportService] تم تحميل وحدة خدمات التقارير المستقلة بنجاح.');

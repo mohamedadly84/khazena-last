@@ -38,6 +38,7 @@ async function runBackendTests() {
       password_hash: hash,
       salt,
       role: 'ACCOUNTANT',
+      permissions: ['incomes.view', 'incomes.create'],
       active: true,
     });
     assert(accountant.id > 0 && accountant.username === 'accountant1', 'Create Accountant User');
@@ -53,6 +54,7 @@ async function runBackendTests() {
       password_hash: hashPasswordWithSalt('pass', salt),
       salt,
       role: 'ACCOUNTANT',
+      permissions: [],
       active: true,
     });
   } catch (e) {

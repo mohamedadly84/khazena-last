@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { db } from '../../database/db';
-import { successResponse, errorResponse } from '../../utils/response';
+import { successResponse, errorResponse, errorMessage } from '../../utils/response';
 
 export class ClientController {
   public static async getAll(req: Request, res: Response) {
@@ -13,8 +13,8 @@ export class ClientController {
       if (!name) return errorResponse(res, 'VALIDATION_ERROR', 400, 'اسم العميل مطلوب');
       const record = db.createClient({ name, phone, notes });
       return successResponse(res, record, 'تم إضافة العميل بنجاح', 201);
-    } catch (error: any) {
-      return errorResponse(res, 'CREATE_FAILED', 400, error.message);
+    } catch (error: unknown) {
+      return errorResponse(res, 'CREATE_FAILED', 400, errorMessage(error));
     }
   }
 

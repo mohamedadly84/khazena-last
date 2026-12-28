@@ -1,7 +1,58 @@
 import { Request, Response } from 'express';
 import { db } from '../../database/db';
-import { successResponse, errorResponse } from '../../utils/response';
+import { AuthenticatedRequest } from '../../middleware/authMiddleware';
+import { successResponse, errorResponse, errorMessage } from '../../utils/response';
 import { ClosingProtectionService } from '../../services/closingProtectionService';
+import {
+  assertCustodyStillCovered,
+  assertEmployeeExists,
+  computeCustodyTotals,
+  effectiveVatRate,
+  getCustodyEmployeeId,
+} from '../../utils/custody';
+
+type ExpenseType = 'general' | 'job' | 'custody';
+
+function parsePositiveId(raw: any): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const n = parseInt(String(raw), 10);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+function resolveExpenseType(body: any, fallback?: any): ExpenseType {
+  const requested = body?.expense_type ?? body?.expenseType;
+  if (requested === 'general' || requested === 'job' || requested === 'custody') return requested;
+  if (requested !== undefined && requested !== null && requested !== '') {
+    throw new Error('نوع المصروف غير صالح. اختر: مصروف عام، مصروف بيان أعمال، أو صرف عهدة لموظف.');
+  }
+
+  const employeeId = parsePositiveId(body?.employee_id ?? body?.employeeId ?? fallback?.employee_id);
+  if (employeeId) return 'custody';
+  const jobFileId = parsePositiveId(body?.job_file_id ?? body?.jobFileId ?? fallback?.job_file_id);
+  if (jobFileId) return 'job';
+  return 'general';
+}
+
+function normalizeExpenseLinks(args: {
+  expenseType: ExpenseType;
+  employeeId?: number;
+  jobFileId?: number;
+  categoryId?: number;
+}): { expenseType: ExpenseType; employeeId?: number; jobFileId?: number; categoryId?: number; isAdvance: boolean } {
+  const { expenseType } = args;
+  if (expenseType === 'custody') {
+    if (!args.employeeId) throw new Error('اختر الموظف المستلم للعهدة.');
+    // العهدة لا ترتبط ببيان أعمال ولا تحتاج فئة تشغيلية: رابط الموظف وحده هو المصدر
+    return { expenseType, employeeId: args.employeeId, jobFileId: undefined, categoryId: undefined, isAdvance: true };
+  }
+  if (expenseType === 'job') {
+    if (!args.jobFileId) throw new Error('اختر بيان الأعمال لهذا المصروف.');
+    if (!args.categoryId) throw new Error('اختر فئة المصروف.');
+    return { expenseType, employeeId: undefined, jobFileId: args.jobFileId, categoryId: args.categoryId, isAdvance: false };
+  }
+  if (!args.categoryId) throw new Error('اختر فئة المصروف.');
+  return { expenseType, employeeId: undefined, jobFileId: undefined, categoryId: args.categoryId, isAdvance: false };
+}
 
 export class ExpenseController {
   public static async getAll(req: Request, res: Response) {
@@ -16,7 +67,7 @@ export class ExpenseController {
     return successResponse(res, item);
   }
 
-  public static async create(req: any, res: Response) {
+  public static async create(req: AuthenticatedRequest, res: Response) {
     try {
       db.beginTransaction();
 
@@ -44,30 +95,43 @@ export class ExpenseController {
         db.rollbackTransaction();
         return errorResponse(res, 'VALIDATION_ERROR', 400, 'قيمة المبلغ يجب أن تكون رقماً موجباً أكبر من الصفر');
       }
-      const numVatRate = vat_rate !== undefined ? parseFloat(vat_rate) : 0.14;
+
+      // صرف عهدة = موظف مختار. بدون ضريبة قيمة مضافة على حركات العهدة.
+      const expenseType = resolveExpenseType(req.body);
+      const links = normalizeExpenseLinks({
+        expenseType,
+        employeeId: parsePositiveId(employee_id),
+        jobFileId: parsePositiveId(job_file_id),
+        categoryId: parsePositiveId(category_id),
+      });
+      const custodyEmployeeId = links.employeeId ?? null;
+      if (custodyEmployeeId) assertEmployeeExists(custodyEmployeeId, db.employees);
+      const numVatRate = effectiveVatRate(custodyEmployeeId, vat_rate, 0.14);
       const vatAmount = numAmount * numVatRate;
       const netAmount = numAmount + vatAmount;
 
       const record = db.createExpense({
         operation_number,
+        expense_type: links.expenseType,
         date,
         amount: numAmount,
         vat_rate: numVatRate,
         vat_amount: parseFloat(vatAmount.toFixed(2)),
         net_amount: parseFloat(netAmount.toFixed(2)),
-        category_id: category_id ? parseInt(category_id, 10) : undefined,
+        category_id: links.categoryId,
         user_id: req.user?.id,
-        job_file_id: job_file_id ? parseInt(job_file_id, 10) : undefined,
-        employee_id: employee_id ? parseInt(employee_id, 10) : undefined,
-        is_advance: Boolean(is_advance),
+        job_file_id: links.jobFileId,
+        employee_id: links.employeeId,
+        // القاعدة المعتمدة: نوع custody وحده يعني عهدة، ويُحفظ متسقاً مع الحقول القديمة.
+        is_advance: links.isAdvance,
         statement,
       });
 
       db.commitTransaction();
       return successResponse(res, record, 'تم تسجيل سند الصرف بنجاح', 201);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if ((db as any).inTransaction) db.rollbackTransaction();
-      return errorResponse(res, 'CREATE_EXPENSE_FAILED', 400, error.message);
+      return errorResponse(res, 'CREATE_EXPENSE_FAILED', 400, errorMessage(error));
     }
   }
 
@@ -108,31 +172,59 @@ export class ExpenseController {
         }
         updatedAmount = numAmount;
       }
-      const updatedVatRate = vat_rate !== undefined ? parseFloat(vat_rate) : existing.vat_rate;
+
+      // النوع والروابط تُحلّ معاً: غياب الحقل يعني الاحتفاظ بالقيمة، وnull وحده يعني إلغاء الرابط
+      const expenseType = resolveExpenseType(req.body, existing);
+      const links = normalizeExpenseLinks({
+        expenseType,
+        employeeId: employee_id !== undefined ? parsePositiveId(employee_id) : parsePositiveId(existing.employee_id),
+        jobFileId: job_file_id !== undefined ? parsePositiveId(job_file_id) : parsePositiveId(existing.job_file_id),
+        categoryId: category_id !== undefined ? parsePositiveId(category_id) : parsePositiveId(existing.category_id),
+      });
+      const updatedEmployeeId = links.employeeId ?? null;
+      const updatedVatRate = effectiveVatRate(
+        updatedEmployeeId,
+        vat_rate !== undefined ? vat_rate : existing.vat_rate,
+        existing.vat_rate
+      );
       const vatAmount = updatedAmount * updatedVatRate;
       const netAmount = updatedAmount + vatAmount;
 
+      if (updatedEmployeeId) assertEmployeeExists(updatedEmployeeId, db.employees);
+
       const updatedRecord = {
         ...existing,
+        expense_type: links.expenseType,
         operation_number: operation_number !== undefined ? operation_number : existing.operation_number,
         date: updatedDate,
         amount: updatedAmount,
         vat_rate: updatedVatRate,
         vat_amount: parseFloat(vatAmount.toFixed(2)),
         net_amount: parseFloat(netAmount.toFixed(2)),
-        category_id: category_id !== undefined ? parseInt(category_id, 10) : existing.category_id,
-        job_file_id: job_file_id !== undefined ? parseInt(job_file_id, 10) : existing.job_file_id,
-        employee_id: employee_id !== undefined ? parseInt(employee_id, 10) : existing.employee_id,
-        is_advance: is_advance !== undefined ? Boolean(is_advance) : existing.is_advance,
+        category_id: links.categoryId,
+        job_file_id: links.jobFileId,
+        employee_id: links.employeeId,
+        is_advance: links.isAdvance,
         statement: statement !== undefined ? statement : existing.statement,
       };
+
+      // حماية العهدة: التعديل لا يجعل التسويات أكبر من السلف المتبقي
+      const prevEmployeeId = getCustodyEmployeeId(existing);
+      const expensesAfter = Array.from(db.expenses.values()).map((e) => (e.id === id ? updatedRecord : e));
+      const incomesAll = Array.from(db.incomes.values());
+      if (prevEmployeeId) {
+        assertCustodyStillCovered({ employeeId: prevEmployeeId, expensesAfter, incomes: incomesAll });
+      }
+      if (updatedEmployeeId && updatedEmployeeId !== prevEmployeeId) {
+        assertCustodyStillCovered({ employeeId: updatedEmployeeId, expensesAfter, incomes: incomesAll });
+      }
 
       db.expenses.set(id, updatedRecord);
       db.commitTransaction();
       return successResponse(res, updatedRecord, 'تم تعديل سند الصرف بنجاح');
-    } catch (error: any) {
+    } catch (error: unknown) {
       if ((db as any).inTransaction) db.rollbackTransaction();
-      return errorResponse(res, 'UPDATE_EXPENSE_FAILED', 400, error.message);
+      return errorResponse(res, 'UPDATE_EXPENSE_FAILED', 400, errorMessage(error));
     }
   }
 
@@ -149,12 +241,25 @@ export class ExpenseController {
 
       ClosingProtectionService.assertNotClosed(existing.date);
 
+      // حماية العهدة: حذف صرف لا يجعل التسويات أكبر من السلف المتبقي
+      const custodyEmployeeId = getCustodyEmployeeId(existing);
+      if (custodyEmployeeId) {
+        const expensesAfter = Array.from(db.expenses.values()).filter((e) => e.id !== id);
+        assertCustodyStillCovered({
+          employeeId: custodyEmployeeId,
+          expensesAfter,
+          incomes: Array.from(db.incomes.values()),
+        });
+        const totals = computeCustodyTotals(expensesAfter, Array.from(db.incomes.values()), custodyEmployeeId);
+        void totals;
+      }
+
       db.expenses.delete(id);
       db.commitTransaction();
       return successResponse(res, { id }, 'تم حذف سند الصرف بنجاح');
-    } catch (error: any) {
+    } catch (error: unknown) {
       if ((db as any).inTransaction) db.rollbackTransaction();
-      return errorResponse(res, 'DELETE_EXPENSE_FAILED', 400, error.message);
+      return errorResponse(res, 'DELETE_EXPENSE_FAILED', 400, errorMessage(error));
     }
   }
 }

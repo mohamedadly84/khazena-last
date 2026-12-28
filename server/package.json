@@ -11,8 +11,10 @@
     "test": "tsx tests/backend.test.ts"
   },
   "dependencies": {
+    "@types/multer": "^2.3.0",
     "dotenv": "^17.2.3",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "multer": "^2.5.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

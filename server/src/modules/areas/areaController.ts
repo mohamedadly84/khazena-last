@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { db } from '../../database/db';
-import { successResponse, errorResponse } from '../../utils/response';
+import { successResponse, errorResponse, errorMessage } from '../../utils/response';
 
 export class AreaController {
   public static async getAll(req: Request, res: Response) {
@@ -13,8 +13,8 @@ export class AreaController {
       if (!city_authority_id || !name) return errorResponse(res, 'VALIDATION_ERROR', 400, 'الجهاز والاسم مطلوبان');
       const record = db.createArea({ city_authority_id: parseInt(city_authority_id, 10), name, status: status || 'ACTIVE', notes });
       return successResponse(res, record, 'تم إضافة المنطقة بنجاح', 201);
-    } catch (error: any) {
-      return errorResponse(res, 'CREATE_FAILED', 400, error.message);
+    } catch (error: unknown) {
+      return errorResponse(res, 'CREATE_FAILED', 400, errorMessage(error));
     }
   }
 

@@ -1,0 +1,81 @@
+{
+  "login": 200,
+  "no_token_users": 401,
+  "forged_header": 401,
+  "list_employees": {
+    "status": 200,
+    "count": 1
+  },
+  "list_categories": {
+    "status": 200,
+    "count": 7
+  },
+  "list_job-files": {
+    "status": 200,
+    "count": 2
+  },
+  "list_expenses": {
+    "status": 200,
+    "count": 0
+  },
+  "list_incomes": {
+    "status": 200,
+    "count": 2
+  },
+  "list_users": {
+    "status": 200,
+    "count": 4
+  },
+  "first_employee": 10,
+  "custody_statement": {
+    "status": 200,
+    "totals": {
+      "totalAdvances": 0,
+      "totalSettlements": 0,
+      "remainingBalance": 0,
+      "advancesCount": 0,
+      "settlementsCount": 0
+    }
+  },
+  "create_custody": {
+    "status": 201,
+    "expense_type": "custody",
+    "employee_id": 10,
+    "job_file_id": null,
+    "category_id": null,
+    "vat_rate": 0
+  },
+  "create_general": {
+    "status": 201,
+    "expense_type": "general",
+    "employee_id": null,
+    "job_file_id": null,
+    "category_id": 7,
+    "vat_rate": 0.14
+  },
+  "create_job": {
+    "status": 201,
+    "expense_type": "job",
+    "employee_id": null,
+    "job_file_id": 1,
+    "category_id": 7,
+    "vat_rate": 0.14
+  },
+  "custody_after_advance": {
+    "status": 200,
+    "totals": {
+      "totalAdvances": 777,
+      "totalSettlements": 0,
+      "remainingBalance": 777,
+      "advancesCount": 1,
+      "settlementsCount": 0
+    }
+  },
+  "reject_job_missing": 400,
+  "reject_custody_missing": 400,
+  "reject_bad_type": 400,
+  "employee_dup": {
+    "first": 201,
+    "second": 409
+  }
+}

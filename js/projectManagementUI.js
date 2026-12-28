@@ -25,15 +25,18 @@ import { MESSAGES } from './messages.js';
 import { SessionManager } from './sessionManager.js';
 import { ExportUI } from './exportUI.js';
 import { Utils } from './utils.js';
+import { ApiClient } from './apiClient.js';
 
 export const ProjectManagementUI = {
   currentEditId: null,
   currentJobSummaryData: null,
+  currentParcelDocsId: null,
 
   init() {
     this.bindCityAuthorityEvents();
     this.bindAreaEvents();
     this.bindLandParcelEvents();
+    this.bindParcelDocumentEvents();
     this.bindClientEvents();
     this.bindJobFileEvents();
     this.bindJobSummaryEvents();
@@ -399,7 +402,9 @@ export const ProjectManagementUI = {
       const clientsMap = new Map(clients.map(cl => [cl.id, cl]));
 
       tableBody.innerHTML = list.map((item, index) => {
-        const isReadOnly = SessionManager.isReadOnly();
+        const canEditParcel = SessionManager.hasPermission('landParcels.update');
+        const canDeleteParcel = SessionManager.hasPermission('landParcels.delete');
+        const canViewDocs = SessionManager.hasPermission('landParcels.documents.view');
         const statusBadge = item.status === 'active' 
           ? `<span class="badge badge-success">نشط</span>` 
           : `<span class="badge badge-danger">غير نشط</span>`;
@@ -418,11 +423,11 @@ export const ProjectManagementUI = {
             <td dir="ltr" style="text-align: right;">${Utils.escapeHtml(clientPhone)}</td>
             <td style="text-align: center;">${statusBadge}</td>
             <td>${Utils.escapeHtml(item.notes || '—')}</td>
-            <td style="text-align: center;">
-              ${!isReadOnly ? `
-                <button type="button" class="btn-sm btn-edit-parcel" data-id="${item.id}">✏️ تعديل</button>
-                <button type="button" class="btn-sm btn-danger btn-delete-parcel" data-id="${item.id}">🗑️ حذف</button>
-              ` : '<span class="text-muted">عرض فقط</span>'}
+            <td style="text-align: center; white-space: nowrap;">
+              ${canViewDocs ? `<button type="button" class="btn-sm btn-docs-parcel" data-id="${item.id}" title="أوراق قطعة الأرض">📁 الأوراق</button>` : ''}
+              ${canEditParcel ? `<button type="button" class="btn-sm btn-edit-parcel" data-id="${item.id}">✏️ تعديل</button>` : ''}
+              ${canDeleteParcel ? `<button type="button" class="btn-sm btn-danger btn-delete-parcel" data-id="${item.id}">🗑️ حذف</button>` : ''}
+              ${!canViewDocs && !canEditParcel && !canDeleteParcel ? '<span class="text-muted">عرض فقط</span>' : ''}
             </td>
           </tr>
         `;
@@ -583,6 +588,13 @@ export const ProjectManagementUI = {
       tableBody.addEventListener('click', async (e) => {
         const editBtn = e.target.closest('.btn-edit-parcel');
         const deleteBtn = e.target.closest('.btn-delete-parcel');
+        const docsBtn = e.target.closest('.btn-docs-parcel');
+
+        if (docsBtn) {
+          const id = docsBtn.getAttribute('data-id');
+          await this.openParcelDocumentsModal(id);
+          return;
+        }
 
         if (editBtn) {
           const id = editBtn.getAttribute('data-id');
@@ -667,6 +679,153 @@ export const ProjectManagementUI = {
   closeParcelModal() {
     const modal = document.getElementById('parcel-modal');
     if (modal) modal.classList.remove('show');
+  },
+
+  /* ---------------- أوراق قطعة الأرض (المخزنة على الهارد: جهاز > منطقة > قطعة) ---------------- */
+  bindParcelDocumentEvents() {
+    const closeBtn = document.getElementById('btn-close-parcel-docs-modal');
+    const triggerBtn = document.getElementById('btn-trigger-upload');
+    const fileInput = document.getElementById('parcel-doc-file-input');
+    const uploadZone = document.getElementById('parcel-docs-upload-area');
+
+    if (closeBtn) closeBtn.addEventListener('click', () => this.closeParcelDocumentsModal());
+
+    if (triggerBtn && fileInput) {
+      triggerBtn.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file || !this.currentParcelDocsId) return;
+        const nameEl = document.getElementById('parcel-doc-filename');
+        if (nameEl) nameEl.textContent = `جاري رفع: ${file.name}…`;
+        try {
+          await ApiClient.uploadLandParcelDocument(this.currentParcelDocsId, file);
+          window.UIManager?.showToast('تم رفع المستند بنجاح', 'success');
+          await this.renderParcelDocuments();
+        } catch (err) {
+          window.UIManager?.showToast(err.message || 'تعذر رفع المستند', 'danger');
+          if (nameEl) nameEl.textContent = '';
+        } finally {
+          fileInput.value = '';
+        }
+      });
+    }
+
+    // سحب وإفلات اختياري
+    if (uploadZone) {
+      uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); });
+      uploadZone.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        const file = e.dataTransfer?.files?.[0];
+        if (!file || !this.currentParcelDocsId) return;
+        try {
+          await ApiClient.uploadLandParcelDocument(this.currentParcelDocsId, file);
+          window.UIManager?.showToast('تم رفع المستند بنجاح', 'success');
+          await this.renderParcelDocuments();
+        } catch (err) {
+          window.UIManager?.showToast(err.message || 'تعذر رفع المستند', 'danger');
+        }
+      });
+    }
+
+    const tableBody = document.getElementById('parcel-docs-table-body');
+    if (tableBody) {
+      tableBody.addEventListener('click', async (e) => {
+        const dlBtn = e.target.closest('.btn-download-doc');
+        const delBtn = e.target.closest('.btn-delete-doc');
+        const parcelId = this.currentParcelDocsId;
+        if (!parcelId) return;
+
+        if (dlBtn) {
+          const name = dlBtn.getAttribute('data-name');
+          try {
+            await ApiClient.downloadLandParcelDocument(parcelId, name);
+          } catch (err) {
+            window.UIManager?.showToast(err.message || 'تعذر تحميل الملف', 'danger');
+          }
+          return;
+        }
+
+        if (delBtn) {
+          const name = delBtn.getAttribute('data-name');
+          if (!confirm(`حذف المستند "${name}" نهائياً من الهارد؟`)) return;
+          try {
+            await ApiClient.deleteLandParcelDocument(parcelId, name);
+            window.UIManager?.showToast('تم حذف المستند', 'success');
+            await this.renderParcelDocuments();
+          } catch (err) {
+            window.UIManager?.showToast(err.message || 'تعذر حذف المستند', 'danger');
+          }
+        }
+      });
+    }
+  },
+
+  async openParcelDocumentsModal(parcelId) {
+    const modal = document.getElementById('parcel-docs-modal');
+    if (!modal) return;
+    this.currentParcelDocsId = Number(parcelId);
+    const titleEl = document.getElementById('parcel-docs-modal-title');
+
+    let cityName = '', areaName = '', parcelNumber = '';
+    try {
+      const parcel = await LandParcelService.getById(parcelId);
+      if (parcel) {
+        parcelNumber = parcel.parcelNumber || '';
+        const city = parcel.cityAuthorityId ? await CityAuthorityService.getById(parcel.cityAuthorityId) : null;
+        const area = parcel.areaId ? await AreaService.getById(parcel.areaId) : null;
+        cityName = city ? city.name : '';
+        areaName = area ? area.name : '';
+      }
+    } catch (_) {}
+
+    if (titleEl) {
+      titleEl.textContent = `📂 أوراق قطعة الأرض ${parcelNumber ? `- قطعة ${parcelNumber}` : ''}${cityName ? ` — ${cityName}` : ''}${areaName ? ` / ${areaName}` : ''}`;
+    }
+
+    const canUpload = SessionManager.hasPermission('landParcels.documents.upload');
+    const uploadArea = document.getElementById('parcel-docs-upload-area');
+    if (uploadArea) uploadArea.style.display = canUpload ? 'block' : 'none';
+
+    modal.classList.add('show');
+    await this.renderParcelDocuments();
+  },
+
+  closeParcelDocumentsModal() {
+    const modal = document.getElementById('parcel-docs-modal');
+    if (modal) modal.classList.remove('show');
+    this.currentParcelDocsId = null;
+    const nameEl = document.getElementById('parcel-doc-filename');
+    if (nameEl) nameEl.textContent = '';
+  },
+
+  async renderParcelDocuments() {
+    const tableBody = document.getElementById('parcel-docs-table-body');
+    if (!tableBody || !this.currentParcelDocsId) return;
+    const canDelete = SessionManager.hasPermission('landParcels.documents.delete');
+    const canView = SessionManager.hasPermission('landParcels.documents.view');
+
+    tableBody.innerHTML = `<tr><td colspan="2" class="text-center text-muted" style="padding:1rem;">جاري تحميل الأوراق…</td></tr>`;
+    try {
+      const data = await ApiClient.getLandParcelDocuments(this.currentParcelDocsId);
+      const files = (data && Array.isArray(data.files) ? data.files : (Array.isArray(data) ? data : []));
+      if (!files.length) {
+        tableBody.innerHTML = `<tr><td colspan="2" class="text-center text-muted" style="padding:1.5rem;">لا توجد أوراق مرفوعة لهذه القطعة بعد.</td></tr>`;
+        return;
+      }
+      tableBody.innerHTML = files.map(f => {
+        const name = typeof f === 'string' ? f : (f.name || '');
+        const sizeText = (f && f.sizeText) ? ` <span style="color:var(--text-muted);font-size:0.8rem;">(${Utils.escapeHtml(f.sizeText)})</span>` : '';
+        return `<tr>
+          <td style="font-weight:600; word-break:break-word;">${Utils.escapeHtml(name)}${sizeText}</td>
+          <td style="text-align:center; white-space:nowrap;">
+            ${canView ? `<button type="button" class="btn-sm btn-download-doc" data-name="${Utils.escapeHtml(name)}" title="تحميل">⬇️ تحميل</button>` : ''}
+            ${canDelete ? `<button type="button" class="btn-sm btn-danger btn-delete-doc" data-name="${Utils.escapeHtml(name)}" title="حذف">🗑️ حذف</button>` : ''}
+          </td>
+        </tr>`;
+      }).join('');
+    } catch (err) {
+      tableBody.innerHTML = `<tr><td colspan="2" class="text-center" style="padding:1.5rem;color:var(--color-danger);">${Utils.escapeHtml(err.message || 'تعذر تحميل الأوراق')}</td></tr>`;
+    }
   },
 
   /* -------------------------------------------------------------------------- */

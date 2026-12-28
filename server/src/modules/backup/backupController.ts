@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { db } from '../../database/db';
-import { successResponse, errorResponse } from '../../utils/response';
+import { successResponse, errorResponse, errorMessage } from '../../utils/response';
 
 export class BackupController {
   /**
@@ -77,8 +77,8 @@ export class BackupController {
       };
 
       return successResponse(res, backupPayload, 'تم تصدير النسخة الاحتياطية الشاملة بنجاح');
-    } catch (error: any) {
-      return errorResponse(res, 'BACKUP_FAILED', 500, error.message || 'فشل إنشاء النسخة الاحتياطية');
+    } catch (error: unknown) {
+      return errorResponse(res, 'BACKUP_FAILED', 500, errorMessage(error, 'فشل إنشاء النسخة الاحتياطية'));
     }
   }
 
@@ -265,6 +265,8 @@ export class BackupController {
             category_id: inc.category_id || inc.categoryId ? Number(inc.category_id || inc.categoryId) : undefined,
             user_id: Number(inc.user_id || inc.userId || inc.created_by || 1),
             job_file_id: inc.job_file_id || inc.jobFileId ? Number(inc.job_file_id || inc.jobFileId) : undefined,
+            // إصلاح استعادة تصفيات العهدة: الحفاظ على علاقة التصفية بالموظف
+            employee_id: inc.employee_id || inc.employeeId ? Number(inc.employee_id || inc.employeeId) : undefined,
             statement: stmt,
             created_at: inc.created_at || new Date().toISOString()
           });
@@ -345,8 +347,8 @@ export class BackupController {
           categories: categoriesList.length
         }
       }, 'تمت استعادة كافة بيانات البرنامج والبيانات المالية وأجهزة المدن وبيانات الأعمال بنجاح');
-    } catch (error: any) {
-      return errorResponse(res, 'RESTORE_FAILED', 500, error.message || 'فشلت عملية استعادة النسخة الاحتياطية');
+    } catch (error: unknown) {
+      return errorResponse(res, 'RESTORE_FAILED', 500, errorMessage(error, 'فشلت عملية استعادة النسخة الاحتياطية'));
     }
   }
 }

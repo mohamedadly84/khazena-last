@@ -67,6 +67,8 @@ export const SessionManager = {
       username: user.username,
       fullName: user.fullName || user.username,
       role: (user.role || 'VIEWER').toUpperCase(),
+      // الصلاحيات التفصيلية: تحدّد أي عملية مسموحة لهذا المستخدم (غير المدير)
+      permissions: Array.isArray(user.permissions) ? user.permissions : [],
       loginTime: now,
       lastActivity: now,
       status: 'Online'
@@ -432,6 +434,28 @@ export const SessionManager = {
    */
   isReadOnly() {
     return this.getCurrentRole() === 'VIEWER';
+  },
+
+  /**
+   * هل المستخدم الحالي عنده صلاحية تفصيلية معينة (أو أي واحدة من قائمة)؟
+   * المدير له الكل دائماً. غيره: لازم الصلاحية مفعّلة في حسابه.
+   * جلسة قديمة بدون قائمة (user.permissions غير موجودة أصلاً) تُعامل كـ"افتراضي حسب الدور"
+   * لحد ما يسجل دخول من جديد وياخد القائمة المخزنة — عشان ميقفلش على الناس فجأة.
+   * @param {string|string[]} required
+   * @returns {boolean}
+   */
+  hasPermission(required) {
+    const user = this.getCurrentUser();
+    if (!user) return false;
+    if ((user.role || '').toUpperCase() === 'ADMIN') return true;
+    const list = Array.isArray(required) ? required : [required];
+    if (user.permissions === undefined || user.permissions === null) {
+      // جلسة قديمة قبل تسجيل الدخول الجديد: اسمح حسب الدور كاحتياط
+      return this.hasRole(['ACCOUNTANT', 'TREASURER', 'VIEWER']);
+    }
+    const perms = Array.isArray(user.permissions) ? user.permissions : [];
+    if (perms.includes('*')) return true;
+    return list.some(k => perms.includes(k));
   },
 
   /**

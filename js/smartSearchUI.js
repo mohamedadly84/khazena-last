@@ -13,6 +13,7 @@
  */
 
 import { SmartSearchService } from './smartSearchService.js';
+import { Utils } from './utils.js';
 import { IncomeUI } from './incomeUI.js';
 import { ExpenseUI } from './expenseUI.js';
 import { ProjectManagementUI } from './projectManagementUI.js';
@@ -126,7 +127,7 @@ export const SmartSearchUI = {
       dropdown.style.backgroundColor = '#ffffff';
       dropdown.innerHTML = `
         <div style="padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.85rem; background: #ffffff; background-color: #ffffff;">
-          🔍 لا توجد نتائج مطابقة لـ "${this.escapeHTML(trimmed)}"
+          🔍 لا توجد نتائج مطابقة لـ "${Utils.escapeHtml(trimmed)}"
         </div>
       `;
       dropdown.style.display = 'block';
@@ -142,13 +143,13 @@ export const SmartSearchUI = {
            onmouseover="this.style.background='#f1f5f9'"
            onmouseout="this.style.background='#ffffff'">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.25rem;">
-          <span style="font-weight: 700; font-size: 0.85rem; color: var(--color-primary);">${this.escapeHTML(item.title)}</span>
+          <span style="font-weight: 700; font-size: 0.85rem; color: var(--color-primary);">${Utils.escapeHtml(item.title)}</span>
           <span class="badge" style="background-color: ${item.badgeColor}; color: white; font-size: 0.7rem; padding: 0.15rem 0.5rem; border-radius: 9999px;">
-            ${this.escapeHTML(item.typeLabel)}
+            ${Utils.escapeHtml(item.typeLabel)}
           </span>
         </div>
         <div style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.4;">
-          ${this.escapeHTML(item.subtitle)}
+          ${Utils.escapeHtml(item.subtitle)}
         </div>
       </div>
     `).join('');
@@ -159,13 +160,4 @@ export const SmartSearchUI = {
     dropdown.style.display = 'block';
   },
 
-  escapeHTML(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
 };

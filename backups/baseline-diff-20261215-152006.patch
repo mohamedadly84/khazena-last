@@ -1,0 +1,4253 @@
+diff --git a/.env.example b/.env.example
+index 7a550fe..0878384 100644
+--- a/.env.example
++++ b/.env.example
+@@ -1,9 +1,11 @@
+-# GEMINI_API_KEY: Required for Gemini AI API calls.
+-# AI Studio automatically injects this at runtime from user secrets.
+-# Users configure this via the Secrets panel in the AI Studio UI.
+-GEMINI_API_KEY="MY_GEMINI_API_KEY"
++# ===== مثال إعدادات البيئة — انسخ منه ملف .env حقيقي (لا يُرفع لـ GitHub) =====
++# توقيع JWT: اتركه فارغاً ليُولَّد سر عشوائي محلي في data/.jwt_secret،
++# أو ضع سراً قوياً خاصاً بك (32 حرفاً على الأقل) — لا تستخدم السر القديم المعروف من الكود.
++JWT_SECRET=""
+ 
+-# APP_URL: The URL where this applet is hosted.
+-# AI Studio automatically injects this at runtime with the Cloud Run service URL.
+-# Used for self-referential links, OAuth callbacks, and API endpoints.
+-APP_URL="MY_APP_URL"
++# كلمة المرور الأولية لحساب admin عند إنشاء قاعدة فارغة:
++# اتركها فارغة لتوليد كلمة قوية تُطبع في الكونسول مرة واحدة (مع إجبار تغييرها)،
++# أو ضع كلمة قوية من اختيارك.
++ADMIN_INITIAL_PASSWORD=""
++PORT=3100
++NODE_ENV=production
+diff --git a/.gitignore b/.gitignore
+index 5a86d2a..f7b434c 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,8 +1,28 @@
++# GIT / نظام إدارة الخزينة — أسرار وبيانات محلية لا تُرفع أبداً لـ GitHub
++# ملفات البيئة وأسرار التوقيع
++.env
++.env.*
++!.env.example
++
++# قاعدة البيانات الحقيقية (فيها هاشات كلمات مرور وسجلات مالية)
++data/treasury_db.json
++data/treasury_db.json.*
++data/.jwt_secret
++*.bak
++*.backup
++
++# أوراق قطع الأراضي المرفوعة محلياً على الهارد — لا تُرفع لـ GitHub
++uploads/
++!uploads/.gitkeep
++!uploads/temp/.gitkeep
++!uploads/land_documents/.gitkeep
++
++# نواتج البناء والتبعيات
+ node_modules/
+ build/
+ dist/
++release/
++app/
+ coverage/
+-.DS_Store
+ *.log
+-.env*
+-!.env.example
++.DS_Store
+diff --git a/css/style.css b/css/style.css
+index af67b33..c7ac6c0 100644
+--- a/css/style.css
++++ b/css/style.css
+@@ -187,8 +187,20 @@ body {
+   width: 100%;
+ }
+ 
++@keyframes viewEnter {
++  from {
++    opacity: 0;
++    transform: translateY(10px) scale(0.995);
++  }
++  to {
++    opacity: 1;
++    transform: translateY(0) scale(1);
++  }
++}
++
+ .view-section.active-view {
+   display: block;
++  animation: viewEnter var(--transition-slow);
+ }
+ 
+ /* -------------------------------------------------------------------------- */
+@@ -290,7 +302,8 @@ body {
+   border: 1px solid var(--color-border);
+   border-radius: var(--radius-md);
+   outline: none;
+-  transition: var(--transition-fast);
++  transition: border-color var(--transition-fast), box-shadow var(--transition-fast),
++    background-color var(--transition-fast), transform var(--transition-fast);
+   font-family: inherit;
+ }
+ 
+@@ -298,6 +311,7 @@ body {
+   border-color: var(--color-primary);
+   box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.15);
+   background-color: var(--color-surface);
++  transform: translateY(-1px);
+ }
+ 
+ [data-theme="dark"] .form-input:focus {
+@@ -335,17 +349,19 @@ body {
+   border: none;
+   border-radius: var(--radius-md);
+   cursor: pointer;
+-  transition: var(--transition-fast);
++  transition: background-color var(--transition-fast), box-shadow var(--transition-fast),
++    transform var(--transition-fast);
+   box-shadow: var(--shadow-sm);
+ }
+ 
+ .btn-primary:hover {
+   background-color: var(--color-primary-hover);
+   box-shadow: var(--shadow-md);
++  transform: translateY(-1px);
+ }
+ 
+ .btn-primary:active {
+-  transform: translateY(1px);
++  transform: scale(0.98);
+ }
+ 
+ .alert-box {
+@@ -411,15 +427,15 @@ body {
+   min-height: calc(100vh - 120px);
+ }
+ 
+-/* القائمة الجانبية - Sidebar */
++/* القائمة الجانبية - Sidebar (العرض الأصلي 260px — الارتفاع مضغوط فقط) */
+ .app-sidebar {
+   width: 260px;
+   background-color: var(--color-surface);
+   border-left: 1px solid var(--color-border);
+   display: flex;
+   flex-direction: column;
+-  padding: var(--spacing-lg) var(--spacing-md);
+-  transition: var(--transition-normal);
++  padding: var(--spacing-sm) var(--spacing-sm);
++  transition: width var(--transition-normal), background-color var(--transition-normal);
+   flex-shrink: 0;
+ }
+ 
+@@ -428,14 +444,15 @@ body {
+   font-weight: 700;
+   color: var(--text-muted);
+   text-transform: uppercase;
+-  margin-bottom: var(--spacing-md);
+-  padding: 0 var(--spacing-xs);
++  margin-bottom: var(--spacing-xs);
++  padding: 0 var(--spacing-2xs);
++  white-space: nowrap;
+ }
+ 
+ .sidebar-nav {
+   display: flex;
+   flex-direction: column;
+-  gap: var(--spacing-2xs);
++  gap: 2px;
+   list-style: none;
+   padding: 0;
+   margin: 0;
+@@ -446,22 +463,31 @@ body {
+   align-items: center;
+   gap: var(--spacing-sm);
+   width: 100%;
+-  padding: 0.75rem var(--spacing-md);
++  min-height: 32px;
++  padding: 0.3rem var(--spacing-sm);
+   border-radius: var(--radius-md);
+   border: 1px solid transparent;
+   background: none;
+   color: var(--text-main);
+   font-size: var(--font-size-sm);
+   font-weight: 600;
++  line-height: 1.35;
+   cursor: pointer;
+   text-align: right;
+-  transition: var(--transition-fast);
++  transition: background-color var(--transition-fast), color var(--transition-fast),
++    border-color var(--transition-fast), transform var(--transition-fast);
+   font-family: inherit;
++  white-space: nowrap;
+ }
+ 
+ .nav-item-btn:hover {
+   background-color: var(--color-bg-main);
+   color: var(--color-primary);
++  transform: translateX(-2px);
++}
++
++.nav-item-btn:active {
++  transform: scale(0.985);
+ }
+ 
+ .nav-item-btn.active {
+@@ -471,21 +497,29 @@ body {
+   font-weight: 700;
+ }
+ 
++.nav-item-btn.active .nav-icon {
++  transform: scale(1.08);
++}
++
+ .nav-icon {
+-  font-size: 1.1rem;
+-  width: 24px;
++  font-size: 1.05rem;
++  line-height: 1;
++  width: 22px;
++  flex-shrink: 0;
+   display: inline-block;
+   text-align: center;
++  transition: transform var(--transition-fast);
+ }
+ 
+-/* منطقة المحتوى الخاصة بـ Dashboard */
++/* منطقة المحتوى الخاصة بـ Dashboard — حشو رأسي مضغوط لاستغلال الطول */
+ .dashboard-main-content {
+   flex: 1;
+-  padding: var(--spacing-xl);
++  min-width: 0;
++  padding: var(--spacing-md) var(--spacing-xl);
+   background-color: var(--color-bg-main);
+   display: flex;
+   flex-direction: column;
+-  gap: var(--spacing-xl);
++  gap: var(--spacing-md);
+   overflow-x: hidden;
+ }
+ 
+@@ -624,16 +658,17 @@ body {
+   display: flex;
+   align-items: center;
+   gap: var(--spacing-sm);
+-  transform: translateY(100px);
++  transform: translateY(24px) scale(0.98);
+   opacity: 0;
+   visibility: hidden;
+-  transition: all var(--transition-normal);
++  transition: opacity var(--transition-normal), transform 0.38s var(--ease-apple-spring), visibility 0s linear 0.38s;
+ }
+ 
+ .toast-notification.show {
+-  transform: translateY(0);
++  transform: translateY(0) scale(1);
+   opacity: 1;
+   visibility: visible;
++  transition: opacity var(--transition-normal), transform 0.38s var(--ease-apple-spring);
+ }
+ 
+ /* -------------------------------------------------------------------------- */
+@@ -1071,6 +1106,12 @@ body {
+   align-items: center;
+   justify-content: center;
+   padding: var(--spacing-md);
++  animation: overlayFadeIn 0.28s var(--ease-apple-out);
++}
++
++@keyframes overlayFadeIn {
++  from { opacity: 0; }
++  to { opacity: 1; }
+ }
+ 
+ .modal-overlay.show,
+@@ -1092,17 +1133,18 @@ body {
+   max-width: 580px;
+   max-height: 90vh;
+   overflow-y: auto;
+-  animation: modalFadeIn 0.2s ease-out;
++  animation: modalFadeIn 0.38s var(--ease-apple-out);
++  will-change: transform, opacity;
+ }
+ 
+ @keyframes modalFadeIn {
+   from {
+     opacity: 0;
+-    transform: scale(0.95);
++    transform: translateY(16px) scale(0.96);
+   }
+   to {
+     opacity: 1;
+-    transform: scale(1);
++    transform: translateY(0) scale(1);
+   }
+ }
+ 
+@@ -1162,10 +1204,103 @@ body {
+   gap: var(--spacing-md);
+ }
+ 
+-@media (max-width: 576px) {
++/* منتقي نوع المصروف: تظهر الحقول المطلوبة للحالة المختارة فقط */
++.expense-type-fieldset {
++  border: 1px solid var(--color-border);
++  border-radius: var(--radius-lg);
++  padding: var(--spacing-md);
++  margin: 0 0 var(--spacing-md);
++  min-width: 0;
++}
++
++.expense-type-fieldset > legend {
++  padding: 0 var(--spacing-xs);
++}
++
++.expense-type-options {
++  display: grid;
++  grid-template-columns: repeat(3, minmax(0, 1fr));
++  gap: var(--spacing-sm);
++}
++
++.expense-type-option {
++  display: flex;
++  flex-direction: column;
++  gap: 2px;
++  min-height: 64px;
++  padding: var(--spacing-sm);
++  border: 1px solid var(--color-border);
++  border-radius: var(--radius-md);
++  background-color: var(--color-bg-main);
++  cursor: pointer;
++  transition: border-color var(--transition-fast), background-color var(--transition-fast),
++    box-shadow var(--transition-fast), transform var(--transition-fast);
++}
++
++.expense-type-option:hover {
++  transform: translateY(-1px);
++  border-color: var(--color-primary);
++}
++
++.expense-type-option:active {
++  transform: scale(0.985);
++}
++
++.expense-type-option input {
++  accent-color: var(--color-danger);
++  margin: 0 0 2px;
++}
++
++.expense-type-option:has(input:checked) {
++  border-color: var(--color-danger);
++  background-color: #fef2f2;
++  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
++}
++
++.expense-type-option:focus-within {
++  outline: 2px solid var(--color-primary);
++  outline-offset: 2px;
++}
++
++.expense-type-option-title {
++  font-size: var(--font-size-sm);
++  font-weight: 800;
++  color: var(--text-main);
++}
++
++.expense-type-option-hint {
++  font-size: var(--font-size-xs);
++  line-height: 1.45;
++  color: var(--text-muted);
++}
++
++.expense-type-hint {
++  margin-top: var(--spacing-sm);
++  font-size: var(--font-size-xs);
++  line-height: 1.5;
++  color: var(--text-muted);
++}
++
++.expense-type-section[hidden] {
++  display: none !important;
++}
++
++.expense-employee-balance {
++  min-height: 1.25rem;
++  margin-top: var(--spacing-2xs);
++  font-size: var(--font-size-xs);
++  font-weight: 700;
++  color: var(--color-primary);
++}
++
++@media (max-width: 640px) {
+   .form-grid-2 {
+     grid-template-columns: 1fr;
+   }
++
++  .expense-type-options {
++    grid-template-columns: 1fr;
++  }
+ }
+ 
+ .btn-secondary {
+@@ -1177,11 +1312,17 @@ body {
+   font-size: var(--font-size-sm);
+   font-weight: 700;
+   cursor: pointer;
+-  transition: var(--transition-fast);
++  transition: background-color var(--transition-fast), border-color var(--transition-fast),
++    transform var(--transition-fast), box-shadow var(--transition-fast);
+ }
+ 
+ .btn-secondary:hover {
+   background-color: var(--color-border);
++  transform: translateY(-1px);
++}
++
++.btn-secondary:active {
++  transform: scale(0.98);
+ }
+ 
+ .btn-danger-confirm {
+@@ -1536,4 +1677,46 @@ body {
+   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+ }
+ 
++/* -------------------------------------------------------------------------- */
++/* حركة Apple — لمسات خفيفة موحّدة + احترام تقليل الحركة                      */
++/* -------------------------------------------------------------------------- */
++
++.btn-action,
++.btn-sm,
++.btn-danger-confirm {
++  transition: background-color var(--transition-fast), border-color var(--transition-fast),
++    color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
++}
++
++.btn-action:hover,
++.btn-sm:hover {
++  transform: translateY(-1px);
++}
++
++.btn-action:active,
++.btn-sm:active,
++.btn-danger-confirm:active {
++  transform: scale(0.97);
++}
++
++.metric-card:hover,
++.summary-card:hover {
++  transform: translateY(-3px) scale(1.01);
++}
++
++.data-table tbody tr {
++  transition: background-color var(--transition-fast), transform var(--transition-fast);
++}
++
++@media (prefers-reduced-motion: reduce) {
++  *,
++  *::before,
++  *::after {
++    animation-duration: 0.01ms !important;
++    animation-iteration-count: 1 !important;
++    transition-duration: 0.01ms !important;
++    scroll-behavior: auto !important;
++  }
++}
++
+ 
+diff --git a/css/variables.css b/css/variables.css
+index d6e8635..ea5b415 100644
+--- a/css/variables.css
++++ b/css/variables.css
+@@ -67,9 +67,13 @@
+   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+ 
+-  /* مدة الانتقال والتحريك - Transitions */
+-  --transition-fast: 0.15s ease-in-out;
+-  --transition-normal: 0.25s ease-in-out;
++  /* مدة الانتقال والحركة — منحنيات Apple: ناعمة، تنبض ثم تهدأ (spring-like) */
++  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
++  --ease-apple-out: cubic-bezier(0.16, 1, 0.3, 1);
++  --ease-apple-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
++  --transition-fast: 0.18s var(--ease-apple);
++  --transition-normal: 0.32s var(--ease-apple);
++  --transition-slow: 0.5s var(--ease-apple-out);
+ }
+ 
+ /* -------------------------------------------------------------------------- */
+diff --git a/data/treasury_db.json b/data/treasury_db.json
+deleted file mode 100644
+index 3ea7b7d..0000000
+--- a/data/treasury_db.json
++++ /dev/null
+@@ -1,625 +0,0 @@
+-{
+-  "users": [
+-    [
+-      1,
+-      {
+-        "id": 1,
+-        "username": "admin",
+-        "password_hash": "66380f6a0fbfa642470b3c42658b7fe9f819b6bce10182647e711a517134de62",
+-        "salt": "3b516ef2bb3e6eaea9a94649a8dc18a4",
+-        "role": "ADMIN",
+-        "active": true,
+-        "created_at": "2026-09-08T12:21:33.213Z",
+-        "updated_at": "2026-09-08T12:21:33.214Z"
+-      }
+-    ],
+-    [
+-      2,
+-      {
+-        "id": 2,
+-        "username": "accountant1",
+-        "password_hash": "3c6d952fb580f9b84319ce6474575a28104ad43f1b3c53a982058a9fd99dd5bd",
+-        "salt": "b928281ca925d9eed260cffd3752472f",
+-        "role": "ACCOUNTANT",
+-        "active": true,
+-        "created_at": "2026-09-09T15:40:33.546Z",
+-        "updated_at": "2026-09-09T15:40:33.546Z"
+-      }
+-    ]
+-  ],
+-  "cityAuthorities": [
+-    [
+-      1,
+-      {
+-        "id": 1,
+-        "name": "مدينة 6 أكتوبر",
+-        "status": "active",
+-        "notes": "جهاز 6 أكتوبر",
+-        "created_at": "2026-09-09T15:35:27.020Z"
+-      }
+-    ],
+-    [
+-      2,
+-      {
+-        "id": 2,
+-        "name": "مدينة القاهرة الجديدة",
+-        "status": "active",
+-        "notes": "جهاز القاهرة الجديدة",
+-        "created_at": "2026-09-09T15:40:31.442Z"
+-      }
+-    ],
+-    [
+-      3,
+-      {
+-        "id": 3,
+-        "name": "جهاز مدينة القاهرة الجديدة",
+-        "created_at": "2026-09-10T09:28:35.162Z"
+-      }
+-    ]
+-  ],
+-  "areas": [
+-    [
+-      1,
+-      {
+-        "id": 1,
+-        "city_authority_id": 2,
+-        "name": "منطقة التجمع الخامس",
+-        "status": "ACTIVE",
+-        "created_at": "2026-09-09T15:40:38.970Z"
+-      }
+-    ],
+-    [
+-      2,
+-      {
+-        "id": 2,
+-        "city_authority_id": 3,
+-        "name": "التجمع الخامس",
+-        "created_at": "2026-09-10T09:28:35.163Z"
+-      }
+-    ],
+-    [
+-      3,
+-      {
+-        "id": 3,
+-        "city_authority_id": 99999,
+-        "name": "منطقة غير صالحة",
+-        "created_at": "2026-09-10T09:28:35.163Z"
+-      }
+-    ]
+-  ],
+-  "landParcels": [
+-    [
+-      1,
+-      {
+-        "id": 1,
+-        "area_id": 1,
+-        "city_authority_id": 2,
+-        "parcel_number": "قطعة 102",
+-        "created_at": "2026-09-09T15:40:38.989Z"
+-      }
+-    ],
+-    [
+-      2,
+-      {
+-        "id": 2,
+-        "area_id": 2,
+-        "city_authority_id": 3,
+-        "parcel_number": "P-101",
+-        "created_at": "2026-09-10T09:28:35.164Z"
+-      }
+-    ]
+-  ],
+-  "clients": [
+-    [
+-      1,
+-      {
+-        "id": 1,
+-        "name": "أحمد إبراهيم",
+-        "phone": "01012345678",
+-        "created_at": "2026-09-09T15:40:39.016Z"
+-      }
+-    ],
+-    [
+-      2,
+-      {
+-        "id": 2,
+-        "name": "شركة العمران الحديثة",
+-        "phone": "01000000000",
+-        "created_at": "2026-09-10T09:28:35.164Z"
+-      }
+-    ]
+-  ],
+-  "jobFiles": [
+-    [
+-      1,
+-      {
+-        "id": 1,
+-        "file_number": "JOB-VERIFY-1",
+-        "job_statement": "بيان أعمال تجريبي معماري وإنشائي",
+-        "statement": "بيان أعمال تجريبي معماري وإنشائي",
+-        "open_date": "2026-09-09",
+-        "status": "OPEN",
+-        "notes": "",
+-        "created_at": "2026-09-09T07:48:56.164Z"
+-      }
+-    ],
+-    [
+-      2,
+-      {
+-        "id": 2,
+-        "file_number": "JOB-2026-001",
+-        "city_authority_id": 2,
+-        "area_id": 1,
+-        "land_parcel_id": 1,
+-        "client_id": 1,
+-        "job_statement": "أعمال تصميم فيلا سكنية",
+-        "statement": "أعمال تصميم فيلا سكنية",
+-        "open_date": "2026-09-09",
+-        "status": "OPEN",
+-        "notes": "",
+-        "created_at": "2026-09-09T15:40:42.483Z"
+-      }
+-    ]
+-  ],
+-  "employees": [],
+-  "categories": [
+-    [
+-      1,
+-      {
+-        "id": 1,
+-        "name": "مبيعات",
+-        "type": "income",
+-        "notes": "إيرادات المبيعات والمنتجات",
+-        "created_at": "2026-09-08T12:21:33.214Z"
+-      }
+-    ],
+-    [
+-      2,
+-      {
+-        "id": 2,
+-        "name": "خدمات",
+-        "type": "income",
+-        "notes": "إيرادات أجور الخدمات والاستشارات",
+-        "created_at": "2026-09-08T12:21:33.214Z"
+-      }
+-    ],
+-    [
+-      3,
+-      {
+-        "id": 3,
+-        "name": "إيرادات أخرى",
+-        "type": "income",
+-        "notes": "إيرادات متفرقة أو غير عادية",
+-        "created_at": "2026-09-08T12:21:33.214Z"
+-      }
+-    ],
+-    [
+-      4,
+-      {
+-        "id": 4,
+-        "name": "رواتب",
+-        "type": "expense",
+-        "notes": "رواتب وأجور الموظفين والمكافآت",
+-        "created_at": "2026-09-08T12:21:33.214Z"
+-      }
+-    ],
+-    [
+-      5,
+-      {
+-        "id": 5,
+-        "name": "إيجارات",
+-        "type": "expense",
+-        "notes": "إيجارات مقرات العمل والمخازن",
+-        "created_at": "2026-09-08T12:21:33.214Z"
+-      }
+-    ],
+-    [
+-      6,
+-      {
+-        "id": 6,
+-        "name": "مصروفات تشغيل",
+-        "type": "expense",
+-        "notes": "تكاليف ومصروفات التشغيل المباشرة",
+-        "created_at": "2026-09-08T12:21:33.214Z"
+-      }
+-    ],
+-    [
+-      7,
+-      {
+-        "id": 7,
+-        "name": "مصروفات أخرى",
+-        "type": "expense",
+-        "notes": "مصروفات ونثريات متفرقة",
+-        "created_at": "2026-09-08T12:21:33.214Z"
+-      }
+-    ]
+-  ],
+-  "incomes": [
+-    [
+-      1,
+-      {
+-        "id": 1,
+-        "operation_number": "REC-000001",
+-        "date": "2026-09-08",
+-        "amount": 5000,
+-        "vat_rate": 0.14,
+-        "vat_amount": 700,
+-        "net_amount": 5700,
+-        "category_id": 1,
+-        "user_id": 1,
+-        "job_file_id": 1,
+-        "statement": "دفعة استشارات هندسية",
+-        "created_at": "2026-09-08T12:21:36.912Z"
+-      }
+-    ],
+-    [
+-      2,
+-      {
+-        "id": 2,
+-        "date": "2026-09-09",
+-        "amount": 15000,
+-        "vat_rate": 0.14,
+-        "vat_amount": 2100,
+-        "net_amount": 17100,
+-        "category_id": 1,
+-        "user_id": 1,
+-        "job_file_id": 1,
+-        "created_at": "2026-09-09T15:40:42.500Z"
+-      }
+-    ]
+-  ],
+-  "expenses": [
+-    [
+-      1,
+-      {
+-        "id": 1,
+-        "operation_number": "PAY-000001",
+-        "date": "2026-09-08",
+-        "amount": 1200,
+-        "vat_rate": 0.14,
+-        "vat_amount": 168,
+-        "net_amount": 1368,
+-        "category_id": 4,
+-        "user_id": 1,
+-        "job_file_id": 1,
+-        "is_advance": false,
+-        "statement": "مصاريف نقل ومعاينة",
+-        "created_at": "2026-09-08T12:21:36.918Z"
+-      }
+-    ],
+-    [
+-      2,
+-      {
+-        "id": 2,
+-        "date": "2026-09-09",
+-        "amount": 3500,
+-        "vat_rate": 0.14,
+-        "vat_amount": 490,
+-        "net_amount": 3990,
+-        "category_id": 4,
+-        "user_id": 1,
+-        "is_advance": false,
+-        "statement": "سداد رسوم معاينة",
+-        "created_at": "2026-09-09T15:40:42.518Z"
+-      }
+-    ]
+-  ],
+-  "settings": [
+-    [
+-      "company_profile",
+-      {
+-        "key": "company_profile",
+-        "value": {
+-          "companyName": "شركة بيت الخبرة للتصميمات الهندسية",
+-          "headerTitle": "وحدة التمويل والمكافآت والتحصيل",
+-          "logoPath": "/images/logo.jpg",
+-          "taxNumber": "300000000000003"
+-        },
+-        "updated_at": "2026-09-08T12:21:33.214Z"
+-      }
+-    ],
+-    [
+-      "financial_closing",
+-      {
+-        "key": "financial_closing",
+-        "value": {
+-          "lastClosedDate": null,
+-          "closings": []
+-        },
+-        "updated_at": "2026-09-08T12:21:33.214Z"
+-      }
+-    ],
+-    [
+-      "company_info",
+-      {
+-        "key": "company_info",
+-        "value": {
+-          "name": "شركة بيت الخبرة للتصميمات الهندسية",
+-          "logo": "/images/logo.jpg"
+-        },
+-        "updated_at": "2026-09-10T09:22:33.884Z"
+-      }
+-    ]
+-  ],
+-  "auditLogs": [
+-    [
+-      1,
+-      {
+-        "id": 1,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "LOGIN",
+-        "entity": "auth",
+-        "details": {
+-          "ip": "127.0.0.1"
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-08T12:21:36.890Z"
+-      }
+-    ],
+-    [
+-      2,
+-      {
+-        "id": 2,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "CREATE_INCOME",
+-        "entity": "incomes",
+-        "details": {
+-          "method": "POST",
+-          "url": "/api/v1/incomes",
+-          "params": {},
+-          "query": {},
+-          "body": {
+-            "operation_number": "REC-000001",
+-            "date": "2026-09-08",
+-            "amount": 5000,
+-            "vat_rate": 0.14,
+-            "category_id": 1,
+-            "job_file_id": 1,
+-            "statement": "دفعة استشارات هندسية"
+-          }
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-08T12:21:36.912Z"
+-      }
+-    ],
+-    [
+-      3,
+-      {
+-        "id": 3,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "LOGIN",
+-        "entity": "auth",
+-        "details": {
+-          "ip": "127.0.0.1"
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T07:48:56.144Z"
+-      }
+-    ],
+-    [
+-      4,
+-      {
+-        "id": 4,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "LOGIN",
+-        "entity": "auth",
+-        "details": {
+-          "ip": "127.0.0.1"
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T15:35:20.126Z"
+-      }
+-    ],
+-    [
+-      5,
+-      {
+-        "id": 5,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "LOGIN",
+-        "entity": "auth",
+-        "details": {
+-          "ip": "127.0.0.1"
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T15:35:21.982Z"
+-      }
+-    ],
+-    [
+-      6,
+-      {
+-        "id": 6,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "LOGIN",
+-        "entity": "auth",
+-        "details": {
+-          "ip": "127.0.0.1"
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T15:35:27.002Z"
+-      }
+-    ],
+-    [
+-      7,
+-      {
+-        "id": 7,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "CREATE_CITY_AUTHORITY",
+-        "entity": "city_authorities",
+-        "details": {
+-          "method": "POST",
+-          "url": "/api/v1/city-authorities",
+-          "params": {},
+-          "query": {},
+-          "body": {
+-            "name": "مدينة القاهرة الجديدة",
+-            "status": "active",
+-            "notes": "جهاز القاهرة الجديدة"
+-          }
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T15:40:31.442Z"
+-      }
+-    ],
+-    [
+-      8,
+-      {
+-        "id": 8,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "CREATE_USER",
+-        "entity": "users",
+-        "details": {
+-          "method": "POST",
+-          "url": "/api/v1/users",
+-          "params": {},
+-          "query": {},
+-          "body": {
+-            "username": "accountant1",
+-            "password": "password123",
+-            "role": "ACCOUNTANT"
+-          }
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T15:40:33.547Z"
+-      }
+-    ],
+-    [
+-      9,
+-      {
+-        "id": 9,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "CREATE_AREA",
+-        "entity": "areas",
+-        "details": {
+-          "method": "POST",
+-          "url": "/api/v1/areas",
+-          "params": {},
+-          "query": {},
+-          "body": {
+-            "city_authority_id": 2,
+-            "name": "منطقة التجمع الخامس"
+-          }
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T15:40:38.971Z"
+-      }
+-    ],
+-    [
+-      10,
+-      {
+-        "id": 10,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "CREATE_LAND_PARCEL",
+-        "entity": "land_parcels",
+-        "details": {
+-          "method": "POST",
+-          "url": "/api/v1/land-parcels",
+-          "params": {},
+-          "query": {},
+-          "body": {
+-            "city_authority_id": 2,
+-            "area_id": 1,
+-            "parcel_number": "قطعة 102"
+-          }
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T15:40:38.989Z"
+-      }
+-    ],
+-    [
+-      11,
+-      {
+-        "id": 11,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "CREATE_CLIENT",
+-        "entity": "clients",
+-        "details": {
+-          "method": "POST",
+-          "url": "/api/v1/clients",
+-          "params": {},
+-          "query": {},
+-          "body": {
+-            "name": "أحمد إبراهيم",
+-            "phone": "01012345678"
+-          }
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T15:40:39.017Z"
+-      }
+-    ],
+-    [
+-      12,
+-      {
+-        "id": 12,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "CREATE_JOB_FILE",
+-        "entity": "job_files",
+-        "details": {
+-          "method": "POST",
+-          "url": "/api/v1/job-files",
+-          "params": {},
+-          "query": {},
+-          "body": {
+-            "file_number": "JOB-2026-001",
+-            "city_authority_id": 2,
+-            "area_id": 1,
+-            "land_parcel_id": 1,
+-            "client_id": 1,
+-            "job_statement": "أعمال تصميم فيلا سكنية"
+-          }
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T15:40:42.483Z"
+-      }
+-    ],
+-    [
+-      13,
+-      {
+-        "id": 13,
+-        "user_id": 1,
+-        "username": "admin",
+-        "action": "CREATE_INCOME",
+-        "entity": "incomes",
+-        "details": {
+-          "method": "POST",
+-          "url": "/api/v1/incomes",
+-          "params": {},
+-          "query": {},
+-          "body": {
+-            "date": "2026-09-09",
+-            "amount": 15000,
+-            "category_id": 1,
+-            "job_file_id": 1,
+-            "description": "دفعة تعاقد"
+-          }
+-        },
+-        "ip_address": "127.0.0.1",
+-        "timestamp": "2026-09-09T15:40:42.501Z"
+-      }
+-    ]
+-  ],
+-  "sequences": {
+-    "users": 3,
+-    "cityAuthorities": 4,
+-    "areas": 4,
+-    "landParcels": 3,
+-    "clients": 3,
+-    "jobFiles": 3,
+-    "employees": 1,
+-    "categories": 8,
+-    "incomes": 3,
+-    "expenses": 3,
+-    "auditLogs": 14
+-  }
+-}
+\ No newline at end of file
+diff --git a/index.html b/index.html
+index 37246d7..5975b6c 100644
+--- a/index.html
++++ b/index.html
+@@ -784,11 +784,11 @@
+                             </select>
+                         </div>
+ 
+-                        <!-- اختيار الموظف المختص (خاص بتصفية العهد) -->
++                        <!-- اختيار الموظف المختص — تصفية عهدة (اختيار موظف يعني تصفية لعهده، بدون ضريبة) -->
+                         <div class="form-group">
+-                            <label for="income-employee-id" class="form-label">الموظف المختص (خاص بتصفية العهد)</label>
++                            <label for="income-employee-id" class="form-label">الموظف المختص — تصفية عهدة (اختيار موظف يعني تصفية لعهده، بدون ضريبة)</label>
+                             <select id="income-employee-id" class="form-input">
+-                                <option value="">-- اختر الموظف (اختياري) --</option>
++                                <option value="">-- بدون موظف = مصروف/إيراد عادي --</option>
+                             </select>
+                         </div>
+ 
+@@ -956,10 +956,33 @@
+                             </div>
+                         </div>
+ 
+-                        <!-- اختيار بيان الأعمال بالتسلسل (جهاز -> منطقة -> قطعة -> بيان أعمال) -->
+-                        <div class="filter-card" style="margin-bottom: var(--spacing-md); padding: var(--spacing-sm); background-color: var(--color-bg-main); border: 1px solid var(--color-border); border-radius: var(--radius-md);">
++                        <!-- نوع المصروف: اختر نوعاً واحداً فقط؛ تظهر الحقول اللازمة له فقط -->
++                        <fieldset class="form-group expense-type-fieldset">
++                            <legend class="form-label">نوع المصروف *</legend>
++                            <div class="expense-type-options" role="radiogroup" aria-label="نوع المصروف">
++                                <label class="expense-type-option">
++                                    <input type="radio" name="expense-type" value="general" checked>
++                                    <span class="expense-type-option-title">مصروف عام</span>
++                                    <span class="expense-type-option-hint">لا يرتبط ببيان أعمال أو موظف</span>
++                                </label>
++                                <label class="expense-type-option">
++                                    <input type="radio" name="expense-type" value="job">
++                                    <span class="expense-type-option-title">يخص بيان أعمال</span>
++                                    <span class="expense-type-option-hint">جهاز ← منطقة ← قطعة ← بيان</span>
++                                </label>
++                                <label class="expense-type-option">
++                                    <input type="radio" name="expense-type" value="custody">
++                                    <span class="expense-type-option-title">صرف عهدة لموظف</span>
++                                    <span class="expense-type-option-hint">يسجّل عهدة جديدة بدون ضريبة</span>
++                                </label>
++                            </div>
++                            <div id="expense-type-hint" class="expense-type-hint" aria-live="polite">مصروف عام: يكفي إدخال الفئة والبيان والمبلغ.</div>
++                        </fieldset>
++
++                        <!-- اختيار بيان الأعمال بالتسلسل (جهاز -&gt; منطقة -&gt; قطعة -&gt; بيان أعمال)؛ يظهر فقط عند اختيار نوع بيان أعمال -->
++                        <div id="expense-job-section" class="filter-card expense-type-section" hidden style="margin-bottom: var(--spacing-md); padding: var(--spacing-sm); background-color: var(--color-bg-main); border: 1px solid var(--color-border); border-radius: var(--radius-md);">
+                             <div style="font-weight: 600; font-size: var(--font-size-sm); color: #dc2626; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.4rem;">
+-                                <span>📁</span> <span>ربط بيان الأعمال (Job File) *</span>
++                                <span>📁</span> <span>اختر بيان الأعمال *</span>
+                             </div>
+ 
+                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.5rem;">
+@@ -985,9 +1008,9 @@
+                                     </select>
+                                 </div>
+                                 <div class="form-group" style="margin-bottom: 0;">
+-                                    <label for="expense-job-file-id" class="form-label" style="font-size: var(--font-size-xs); font-weight: bold; color: #dc2626;">رقم بيان الأعمال (اختياري / عام)</label>
++                                    <label for="expense-job-file-id" class="form-label" style="font-size: var(--font-size-xs); font-weight: bold; color: #dc2626;">رقم بيان الأعمال *</label>
+                                     <select id="expense-job-file-id" class="form-input" style="padding: 0.5rem; font-weight: bold;">
+-                                        <option value="">-- عام (بدون بيان أعمال) --</option>
++                                        <option value="">-- اختر بيان الأعمال --</option>
+                                     </select>
+                                 </div>
+                             </div>
+@@ -1004,8 +1027,8 @@
+                             </div>
+                         </div>
+ 
+-                        <!-- 3- الفئة -->
+-                        <div class="form-group">
++                        <!-- الفئة: تظهر فقط للمصروف العام ومصروف بيان الأعمال؛ العهدة مصنّفة تلقائياً -->
++                        <div id="expense-category-group" class="form-group">
+                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--spacing-2xs);">
+                                 <label for="expense-category" class="form-label" style="margin-bottom: 0;">الفئة *</label>
+                                 <button type="button" id="quick-add-expense-category-btn" class="btn-text" style="font-size: var(--font-size-xs); color: var(--color-primary); cursor: pointer; background: none; border: none; text-decoration: underline; padding: 0;">➕ إضافة تصنيف جديد</button>
+@@ -1015,12 +1038,13 @@
+                             </select>
+                         </div>
+ 
+-                        <!-- اختيار الموظف المختص (خاص بصرف العهد) -->
+-                        <div class="form-group">
+-                            <label for="expense-employee-id" class="form-label">الموظف المختص (خاص بصرف العهد)</label>
++                        <!-- صرف العهدة: يظهر فقط عند اختيار نوع عهدة؛ اختيار الموظف وحده هو رابط العهدة -->
++                        <div id="expense-employee-group" class="form-group expense-type-section" hidden>
++                            <label for="expense-employee-id" class="form-label">الموظف المستلم للعهدة *</label>
+                             <select id="expense-employee-id" class="form-input">
+-                                <option value="">-- اختر الموظف (اختياري) --</option>
++                                <option value="">-- اختر الموظف --</option>
+                             </select>
++                            <div id="expense-employee-balance" class="expense-employee-balance" aria-live="polite"></div>
+                         </div>
+ 
+                         <!-- 4- البيان -->
+@@ -2272,7 +2296,7 @@
+                                     <th style="text-align: center;">العهد الصادرة</th>
+                                     <th style="text-align: center;">العهد المصفاة</th>
+                                     <th style="text-align: center;">متبقي العهدة</th>
+-                                    <th style="width: 150px; text-align: center;">الإجراءات</th>
++                                    <th style="width: 210px; text-align: center;">الإجراءات</th>
+                                 </tr>
+                             </thead>
+                             <tbody id="employees-table-body">
+@@ -2341,6 +2365,26 @@
+                             </select>
+                         </div>
+ 
++                        <!-- 6- الصلاحيات التفصيلية للمستخدم (تفعيل/إلغاء أي صلاحية) -->
++                        <div class="form-group" id="user-permissions-group">
++                            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
++                                <label class="form-label" style="margin: 0;">🔐 الصلاحيات التفصيلية لهذا المستخدم</label>
++                                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
++                                    <button type="button" id="btn-select-all-permissions" class="btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">تحديد الكل</button>
++                                    <button type="button" id="btn-clear-all-permissions" class="btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">إلغاء الكل</button>
++                                    <button type="button" id="btn-role-default-permissions" class="btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">افتراضيات الدور</button>
++                                </div>
++                            </div>
++                            <p style="font-size: var(--font-size-xs); color: var(--text-muted); margin: 0.35rem 0 0.6rem;">
++                                فعّل ✅ أي صلاحية تريدها لهذا المستخدم، وألغِ ❌ أي صلاحية لا تريدها — التغيير يُحفظ فوراً عند الحفظ.
++                                المدير (ADMIN) له كل الصلاحيات دائماً ولا يحتاج تحديد شيء.
++                            </p>
++                            <div id="user-permissions-list" style="max-height: 260px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0.75rem; background-color: var(--color-surface);">
++                                <p style="margin: 0; color: var(--text-muted); font-size: var(--font-size-sm);">جاري تحميل قائمة الصلاحيات…</p>
++                            </div>
++                            <p id="user-permissions-summary" style="font-size: var(--font-size-xs); color: var(--text-muted); margin-top: 0.4rem;"></p>
++                        </div>
++
+                         <!-- تنبيهات النموذج -->
+                         <div id="user-form-alert" class="alert-box" role="alert"></div>
+                     </div>
+@@ -3140,6 +3184,101 @@
+             </div>
+         </div>
+ 
++        <!-- =================================================================== -->
++        <!-- نافذة إدارة أوراق قطع الأراضي (Parcel Documents Modal)          -->
++        <!-- الحفظ على الهارد بنفس الترتيب: جهاز > منطقة > قطعة > الملف    -->
++        <!-- =================================================================== -->
++        <!-- =================================================================== -->
++        <!-- نافذة كشف حساب عهدة الموظف (Custody Statement Modal)             -->
++        <!-- =================================================================== -->
++        <div id="employee-statement-modal" class="modal-overlay" role="dialog" aria-modal="true" style="display: none;">
++            <div class="modal-card" style="max-width: 820px;">
++                <div class="modal-header">
++                    <h3 id="employee-statement-title" class="modal-title">📋 كشف حساب عهدة</h3>
++                    <button type="button" id="close-employee-statement-btn" class="modal-close-btn" title="إغلاق">✕</button>
++                </div>
++                <div class="modal-body">
++                    <div style="display:flex;flex-wrap:wrap;gap:0.75rem 1rem;align-items:flex-end;margin-bottom:1rem;">
++                        <div class="form-group" style="margin:0;">
++                            <label for="employee-statement-from" class="form-label">من تاريخ</label>
++                            <input type="date" id="employee-statement-from" class="form-input">
++                        </div>
++                        <div class="form-group" style="margin:0;">
++                            <label for="employee-statement-to" class="form-label">إلى تاريخ</label>
++                            <input type="date" id="employee-statement-to" class="form-input">
++                        </div>
++                        <button type="button" id="btn-apply-statement-filter" class="btn-primary" style="width:auto;padding:0.6rem 1.25rem;">تصفية</button>
++                        <button type="button" id="btn-print-employee-statement" class="btn-secondary">🖨️ طباعة الكشف</button>
++                    </div>
++
++                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0.75rem;margin-bottom:1rem;">
++                        <div style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0.75rem;text-align:center;">
++                            <div style="font-size:var(--font-size-xs);color:var(--text-muted);font-weight:600;">العهد الصادرة</div>
++                            <div id="employee-statement-total-advances" style="font-weight:700;color:#dc2626;">0.00 ج.م</div>
++                        </div>
++                        <div style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0.75rem;text-align:center;">
++                            <div style="font-size:var(--font-size-xs);color:var(--text-muted);font-weight:600;">العهد المصفاة</div>
++                            <div id="employee-statement-total-settlements" style="font-weight:700;color:#16a34a;">0.00 ج.م</div>
++                        </div>
++                        <div style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0.75rem;text-align:center;">
++                            <div style="font-size:var(--font-size-xs);color:var(--text-muted);font-weight:600;">المتبقي (رصيد الموظف)</div>
++                            <div id="employee-statement-balance" style="font-weight:700;">0.00 ج.م</div>
++                        </div>
++                    </div>
++
++                    <div class="table-responsive-wrapper">
++                        <table class="data-table">
++                            <thead>
++                                <tr>
++                                    <th style="width:50px;text-align:center;">#</th>
++                                    <th style="text-align:center;">التاريخ</th>
++                                    <th>النوع</th>
++                                    <th style="text-align:center;">رقم المستند</th>
++                                    <th>البيان</th>
++                                    <th style="text-align:center;">المبلغ</th>
++                                </tr>
++                            </thead>
++                            <tbody id="employee-statement-body">
++                            </tbody>
++                        </table>
++                    </div>
++                </div>
++                <div class="modal-footer">
++                    <button type="button" id="cancel-employee-statement-btn" class="btn-secondary">إغلاق</button>
++                </div>
++            </div>
++        </div>
++
++        <div id="parcel-docs-modal" class="modal-overlay" role="dialog" aria-modal="true">
++            <div class="modal-card" style="max-width: 640px;">
++                <div class="modal-header">
++                    <h3 id="parcel-docs-modal-title" class="modal-title">📂 أوراق قطعة الأرض</h3>
++                    <button type="button" id="btn-close-parcel-docs-modal" class="modal-close-btn" title="إغلاق">✕</button>
++                </div>
++                <div class="modal-body">
++                    <div id="parcel-docs-upload-area" style="margin-bottom: 1rem; padding: 1rem; border: 2px dashed var(--color-border); border-radius: var(--radius-md); text-align: center;">
++                        <input type="file" id="parcel-doc-file-input" style="display: none;">
++                        <button type="button" id="btn-trigger-upload" class="btn-secondary">📁 اختر ملف للرفع</button>
++                        <span id="parcel-doc-filename" style="margin-right: 1rem; color: var(--text-muted);"></span>
++                        <p style="margin: 0.5rem 0 0; font-size: var(--font-size-xs); color: var(--text-muted);">أو اسحب الملف وأفلته هنا — سيُحفظ في فولدر: جهاز &gt; منطقة &gt; رقم القطعة</p>
++                    </div>
++
++                    <div class="table-responsive-wrapper">
++                        <table class="data-table">
++                            <thead>
++                                <tr>
++                                    <th>اسم الملف</th>
++                                    <th style="width: 180px; text-align: center;">الإجراءات</th>
++                                </tr>
++                            </thead>
++                            <tbody id="parcel-docs-table-body">
++                            </tbody>
++                        </table>
++                    </div>
++                </div>
++            </div>
++        </div>
++
+         <!-- إشعار التنبيه العائم (Toast Notification) -->
+         <div id="toast-notification" class="toast-notification" role="status" aria-live="polite">
+             <span id="toast-icon">ℹ️</span>
+diff --git a/js/apiClient.js b/js/apiClient.js
+index 757cbc4..8f41cae 100644
+--- a/js/apiClient.js
++++ b/js/apiClient.js
+@@ -89,14 +89,7 @@ export const ApiClient = {
+     if (token) {
+       headers['Authorization'] = `Bearer ${token}`;
+     }
+-
+-    try {
+-      const sessionData = localStorage.getItem('treasury_current_session');
+-      if (sessionData) {
+-        headers['X-User-Data'] = encodeURIComponent(sessionData);
+-      }
+-    } catch (_) {}
+-
++    // الهوية = التوكن فقط. لا يُرسل أي بيانات جلسة قابلة للتزوير من localStorage.
+     return headers;
+   },
+ 
+@@ -161,18 +154,26 @@ export const ApiClient = {
+       username: u.username,
+       fullName: u.username === 'admin' ? 'مدير النظام الافتراضي' : u.username,
+       role: u.role,
++      permissions: Array.isArray(u.permissions) ? u.permissions : [],
+       active: u.active !== false,
+       createdAt: u.created_at,
+       updatedAt: u.created_at
+     }));
+   },
+ 
++  async getPermissionsCatalog() {
++    return await this.request('/permissions');
++  },
++
+   async createUser(userData) {
+     const payload = {
+       username: userData.username,
+       password: userData.password || userData.passwordHash || '123456',
+       role: userData.role || 'VIEWER'
+     };
++    if (userData.permissions !== undefined) {
++      payload.permissions = Array.isArray(userData.permissions) ? userData.permissions : [];
++    }
+     const created = await this.request('/users', {
+       method: 'POST',
+       body: JSON.stringify(payload)
+@@ -182,6 +183,7 @@ export const ApiClient = {
+       username: created.username,
+       fullName: created.username,
+       role: created.role,
++      permissions: Array.isArray(created.permissions) ? created.permissions : payload.permissions,
+       active: created.active !== false
+     };
+   },
+@@ -195,6 +197,9 @@ export const ApiClient = {
+     if (userData.password) {
+       payload.password = userData.password;
+     }
++    if (userData.permissions !== undefined) {
++      payload.permissions = Array.isArray(userData.permissions) ? userData.permissions : [];
++    }
+     const updated = await this.request(`/users/${id}`, {
+       method: 'PUT',
+       body: JSON.stringify(payload)
+@@ -204,6 +209,7 @@ export const ApiClient = {
+       username: updated.username,
+       fullName: updated.username,
+       role: updated.role,
++      permissions: Array.isArray(updated.permissions) ? updated.permissions : payload.permissions,
+       active: updated.active !== false
+     };
+   },
+@@ -226,6 +232,8 @@ export const ApiClient = {
+       categoryId: item.category_id,
+       userId: item.user_id,
+       jobFileId: item.job_file_id,
++      // تصفية عهدة: بدون هذا السطر تضيع علاقة التصفية بالموظف عند القراءة من السيرفر
++      employeeId: item.employee_id ? Number(item.employee_id) : null,
+       description: item.statement || '',
+       notes: item.notes || '',
+       createdAt: item.created_at,
+@@ -241,9 +249,11 @@ export const ApiClient = {
+       vat_rate: data.vatRate || 0,
+       category_id: data.categoryId,
+       job_file_id: data.jobFileId,
++      employee_id: data.employeeId ? Number(data.employeeId) : null,
+       statement: data.description || data.statement,
+       notes: data.notes
+     };
++    if (data.allowNegativeCustody) payload.allow_negative_custody = true;
+     const created = await this.request('/incomes', {
+       method: 'POST',
+       body: JSON.stringify(payload)
+@@ -259,6 +269,7 @@ export const ApiClient = {
+       categoryId: created.category_id,
+       userId: created.user_id,
+       jobFileId: created.job_file_id,
++      employeeId: created.employee_id ? Number(created.employee_id) : null,
+       description: created.statement || '',
+       notes: created.notes || ''
+     };
+@@ -275,6 +286,10 @@ export const ApiClient = {
+       statement: data.description || data.statement,
+       notes: data.notes
+     };
++    if (data.employeeId !== undefined) {
++      payload.employee_id = data.employeeId ? Number(data.employeeId) : null;
++    }
++    if (data.allowNegativeCustody) payload.allow_negative_custody = true;
+     const updated = await this.request(`/incomes/${id}`, {
+       method: 'PUT',
+       body: JSON.stringify(payload)
+@@ -290,6 +305,7 @@ export const ApiClient = {
+       categoryId: updated.category_id,
+       userId: updated.user_id,
+       jobFileId: updated.job_file_id,
++      employeeId: updated.employee_id ? Number(updated.employee_id) : null,
+       description: updated.statement || '',
+       notes: updated.notes || ''
+     };
+@@ -323,15 +339,20 @@ export const ApiClient = {
+   },
+ 
+   async createExpense(data) {
++    // نوع صريح من الواجهة أو اشتقاق متوافق مع الطلبات القديمة. نوع واحد فقط لكل مصروف.
++    const expenseType = data.expenseType || (data.employeeId ? 'custody' : (data.jobFileId ? 'job' : 'general'));
++    const custodyEmployeeId = expenseType === 'custody' && data.employeeId ? Number(data.employeeId) : null;
++    const jobFileId = expenseType === 'job' && data.jobFileId ? Number(data.jobFileId) : null;
+     const payload = {
+       operation_number: data.operationNumber,
++      expense_type: expenseType,
+       date: data.date,
+       amount: data.amount,
+-      vat_rate: data.vatRate || 0,
+-      category_id: data.categoryId,
+-      job_file_id: data.jobFileId,
+-      employee_id: data.employeeId,
+-      is_advance: data.isAdvance ? true : false,
++      vat_rate: custodyEmployeeId ? 0 : (data.vatRate || 0),
++      category_id: expenseType === 'custody' ? null : data.categoryId,
++      job_file_id: jobFileId,
++      employee_id: custodyEmployeeId,
++      is_advance: expenseType === 'custody',
+       statement: data.description || data.statement,
+       notes: data.notes
+     };
+@@ -358,15 +379,23 @@ export const ApiClient = {
+   },
+ 
+   async updateExpense(id, data) {
++    // نفس قاعدة النوع الواحد عند التعديل؛ غياب الحقل يعني احتفاظ السيرفر بالقيمة الحالية
++    const hasType = ['general', 'job', 'custody'].includes(data.expenseType);
++    const hasEmployee = data.employeeId !== undefined;
++    const hasJob = data.jobFileId !== undefined;
++    const derivedType = hasType ? data.expenseType : (hasEmployee && data.employeeId ? 'custody' : (hasJob && data.jobFileId ? 'job' : (hasEmployee || hasJob ? 'general' : undefined)));
++    const custodyEmployeeId = derivedType === 'custody' ? Number(data.employeeId) : null;
++    const jobFileId = derivedType === 'job' ? Number(data.jobFileId) : null;
+     const payload = {
+       operation_number: data.operationNumber,
++      expense_type: derivedType,
+       date: data.date,
+       amount: data.amount,
+-      vat_rate: data.vatRate || 0,
+-      category_id: data.categoryId,
+-      job_file_id: data.jobFileId,
+-      employee_id: data.employeeId,
+-      is_advance: data.isAdvance ? true : false,
++      vat_rate: custodyEmployeeId ? 0 : (data.vatRate || 0),
++      category_id: derivedType === 'custody' ? null : data.categoryId,
++      job_file_id: derivedType ? jobFileId : data.jobFileId,
++      employee_id: derivedType ? custodyEmployeeId : data.employeeId,
++      is_advance: derivedType === 'custody' ? true : (derivedType ? false : data.isAdvance),
+       statement: data.description || data.statement,
+       notes: data.notes
+     };
+@@ -609,6 +638,58 @@ export const ApiClient = {
+     return await this.request(`/land-parcels/${id}`, { method: 'DELETE' });
+   },
+ 
++  // --- Land Parcel Documents (أوراق قطعة الأرض — تُحفظ على الهارد: جهاز > منطقة > قطعة) ---
++  async getLandParcelDocuments(parcelId) {
++    return await this.request(`/land-parcels/${parcelId}/documents`);
++  },
++
++  async uploadLandParcelDocument(parcelId, file) {
++    const formData = new FormData();
++    formData.append('file', file);
++    // ملحوظة: ممنوع Content-Type application/json هنا — المتصفح يضبط multipart تلقائياً
++    const headers = { ...this.getHeaders() };
++    delete headers['Content-Type'];
++    const url = `${API_BASE_URL}/land-parcels/${parcelId}/documents`;
++    const response = await fetch(url, { method: 'POST', headers, body: formData });
++    const json = await response.json().catch(() => ({}));
++    if (!response.ok) {
++      const error = new Error(json.message || json.error || `خطأ في رفع الملف (${response.status})`);
++      error.status = response.status;
++      error.code = json.code;
++      throw error;
++    }
++    return json.data !== undefined ? json.data : json;
++  },
++
++  async deleteLandParcelDocument(parcelId, fileName) {
++    return await this.request(`/land-parcels/${parcelId}/documents?file=${encodeURIComponent(fileName)}`, { method: 'DELETE' });
++  },
++
++  getLandParcelDocumentDownloadUrl(parcelId, fileName) {
++    return `${API_BASE_URL}/land-parcels/${parcelId}/documents/download?file=${encodeURIComponent(fileName)}`;
++  },
++
++  async downloadLandParcelDocument(parcelId, fileName) {
++    const url = this.getLandParcelDocumentDownloadUrl(parcelId, fileName);
++    const response = await fetch(url, { headers: this.getHeaders() });
++    if (!response.ok) {
++      const json = await response.json().catch(() => ({}));
++      const error = new Error(json.message || json.error || `تعذر تحميل الملف (${response.status})`);
++      error.status = response.status;
++      throw error;
++    }
++    const blob = await response.blob();
++    const blobUrl = URL.createObjectURL(blob);
++    const a = document.createElement('a');
++    a.href = blobUrl;
++    a.download = fileName;
++    document.body.appendChild(a);
++    a.click();
++    a.remove();
++    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
++    return blob;
++  },
++
+   // --- Clients Operations ---
+   async getClients() {
+     const list = await this.request('/clients');
+@@ -806,6 +887,15 @@ export const ApiClient = {
+     return await this.request(`/employees/${id}`, { method: 'DELETE' });
+   },
+ 
++  /** كشف حساب عهدة موظف (حركات مرتبة برصيد تراكمي) — فلاتر from/to اختيارية YYYY-MM-DD */
++  async getEmployeeCustodyStatement(id, { from = '', to = '' } = {}) {
++    const qs = new URLSearchParams();
++    if (from) qs.set('from', from);
++    if (to) qs.set('to', to);
++    const suffix = qs.toString() ? `?${qs.toString()}` : '';
++    return await this.request(`/employees/${id}/custody-statement${suffix}`);
++  },
++
+   // --- Settings Operations ---
+   async getSettings() {
+     return await this.request('/settings');
+diff --git a/js/areaService.js b/js/areaService.js
+index f18ff0a..2f92bb4 100644
+--- a/js/areaService.js
++++ b/js/areaService.js
+@@ -90,7 +90,6 @@ export const AreaService = {
+     try {
+       const serverCreated = await ApiClient.createArea(newRecord);
+       if (serverCreated && serverCreated.id) {
+-        await StorageManager.addRecord(DB_CONSTANTS.STORES.AREAS, serverCreated).catch(() => {});
+         return serverCreated;
+       }
+     } catch (e) {
+diff --git a/js/auth.js b/js/auth.js
+index 2094312..c56da12 100644
+--- a/js/auth.js
++++ b/js/auth.js
+@@ -149,6 +149,7 @@ export const AuthService = {
+           username: authData.user.username,
+           fullName: authData.user.username === 'admin' ? 'مدير النظام الافتراضي' : authData.user.username,
+           role: authData.user.role,
++          permissions: Array.isArray(authData.user.permissions) ? authData.user.permissions : [],
+           token: authData.token
+         };
+ 
+diff --git a/js/categoryService.js b/js/categoryService.js
+index 38c31a6..57aabc4 100644
+--- a/js/categoryService.js
++++ b/js/categoryService.js
+@@ -184,7 +184,6 @@ export const CategoryService = {
+     try {
+       const serverCreated = await ApiClient.createCategory(record);
+       if (serverCreated && serverCreated.id) {
+-        await StorageManager.addRecord(DB_CONSTANTS.STORES.CATEGORIES, serverCreated).catch(() => {});
+         return serverCreated;
+       }
+     } catch (e) {
+diff --git a/js/cityAuthorityService.js b/js/cityAuthorityService.js
+index 6622d10..cf7a78e 100644
+--- a/js/cityAuthorityService.js
++++ b/js/cityAuthorityService.js
+@@ -76,7 +76,6 @@ export const CityAuthorityService = {
+     try {
+       const serverCreated = await ApiClient.createCityAuthority(newRecord);
+       if (serverCreated && serverCreated.id) {
+-        await StorageManager.addRecord(DB_CONSTANTS.STORES.CITY_AUTHORITIES, serverCreated).catch(() => {});
+         return serverCreated;
+       }
+     } catch (e) {
+diff --git a/js/clientService.js b/js/clientService.js
+index 97a8bde..9c37025 100644
+--- a/js/clientService.js
++++ b/js/clientService.js
+@@ -98,7 +98,6 @@ export const ClientService = {
+     try {
+       const serverCreated = await ApiClient.createClient(newRecord);
+       if (serverCreated && serverCreated.id) {
+-        await StorageManager.addRecord(DB_CONSTANTS.STORES.CLIENTS, serverCreated).catch(() => {});
+         return serverCreated;
+       }
+     } catch (e) {
+diff --git a/js/employeeService.js b/js/employeeService.js
+index f37d6b3..dfd10b0 100644
+--- a/js/employeeService.js
++++ b/js/employeeService.js
+@@ -81,7 +81,6 @@ export const EmployeeService = {
+     try {
+       const serverCreated = await ApiClient.createEmployee(newRecord);
+       if (serverCreated && serverCreated.id) {
+-        await StorageManager.addRecord(DB_CONSTANTS.STORES.EMPLOYEES, serverCreated).catch(() => {});
+         return serverCreated;
+       }
+     } catch (e) {
+@@ -153,6 +152,10 @@ export const EmployeeService = {
+     try {
+       await ApiClient.deleteEmployee(numId);
+     } catch (e) {
++      // السيرفر هو الحارس النهائي: إن رفض الحذف لوجود عهد لموظف آخر/غير ظاهر محلياً لا نحذف محلياً
++      if (e && (e.status === 400 || (e.message && e.message.includes('لا يمكن حذف موظف')))) {
++        throw new Error(e.message || MESSAGES.EMPLOYEE_IN_USE);
++      }
+       console.warn('[EmployeeService] تعذر الحذف عبر الخادم، الحذف المحلي:', e.message);
+     }
+ 
+diff --git a/js/employeeUI.js b/js/employeeUI.js
+index 11ebe59..2602547 100644
+--- a/js/employeeUI.js
++++ b/js/employeeUI.js
+@@ -15,6 +15,7 @@
+  */
+ 
+ import { EmployeeService } from './employeeService.js';
++import { ApiClient } from './apiClient.js';
+ import { AdvanceEngine } from './engines/advanceEngine.js';
+ import { StorageManager } from './storage.js';
+ import { DB_CONSTANTS } from './constants.js';
+@@ -26,9 +27,12 @@ import { Utils } from './utils.js';
+ export const EmployeeUI = {
+   currentEditId: null,
+   pendingDeleteId: null,
++  currentStatementEmployeeId: null,
++  currentStatementData: null,
+ 
+   init() {
+     this.bindEvents();
++    this.bindStatementEvents();
+     console.log('[EmployeeUI] تم تهيئة الأحداث والواجهة لشاشة إدارة الموظفين.');
+   },
+ 
+@@ -83,6 +87,13 @@ export const EmployeeUI = {
+     const tableBody = document.getElementById('employees-table-body');
+     if (tableBody) {
+       tableBody.addEventListener('click', (e) => {
++        const stmtBtn = e.target.closest('.btn-statement-employee');
++        if (stmtBtn) {
++          const id = stmtBtn.getAttribute('data-id');
++          this.openCustodyStatementModal(id);
++          return;
++        }
++
+         const editBtn = e.target.closest('.btn-edit-employee');
+         if (editBtn) {
+           const id = editBtn.getAttribute('data-id');
+@@ -123,23 +134,29 @@ export const EmployeeUI = {
+                (emp.notes || '').toLowerCase().includes(query);
+       });
+ 
+-      // الإحصائيات الكلية
++      // الإحصائيات الكلية — تُجمع دائماً على كل الموظفين (لا على نتيجة البحث) حتى لا تختلف الكروت عن جدولها
+       let grandTotalAdvances = 0;
+       let grandTotalSettlements = 0;
++      const custodyOf = (row) => row && row.employeeId && Number(row.employeeId) > 0 ? Number(row.employeeId) : null;
++      employees.forEach(emp => {
++        const a = expenses.filter(e => custodyOf(e) === Number(emp.id));
++        const s = incomes.filter(i => custodyOf(i) === Number(emp.id));
++        const t = AdvanceEngine.calculateEmployeeAdvanceBalance(a, s);
++        grandTotalAdvances += t.totalAdvances;
++        grandTotalSettlements += t.totalSettlements;
++      });
+ 
+       if (filtered.length === 0) {
+         tableBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted" style="padding: 2rem;">لا يوجد موظفون مسجلون حالياً.</td></tr>`;
+       } else {
+         tableBody.innerHTML = filtered.map((emp, index) => {
+           // جلب مصروفات الموظف (صرف عهدة) وإيرادات الموظف (تصفية عهدة)
+-          const empAdvances = expenses.filter(e => Number(e.employeeId) === Number(emp.id));
+-          const empSettlements = incomes.filter(i => Number(i.employeeId) === Number(emp.id));
++          // القاعدة: موظف مختار = عهدة (الكروت الكلية أعلاه محسوبة على نفس القاعدة)
++          const empAdvances = expenses.filter(e => custodyOf(e) === Number(emp.id));
++          const empSettlements = incomes.filter(i => custodyOf(i) === Number(emp.id));
+ 
+           const { totalAdvances, totalSettlements, remainingBalance } = AdvanceEngine.calculateEmployeeAdvanceBalance(empAdvances, empSettlements);
+ 
+-          grandTotalAdvances += totalAdvances;
+-          grandTotalSettlements += totalSettlements;
+-
+           const balanceColor = remainingBalance > 0 ? '#dc2626' : (remainingBalance < 0 ? '#16a34a' : 'var(--text-muted)');
+ 
+           return `
+@@ -152,6 +169,7 @@ export const EmployeeUI = {
+               <td style="text-align: center; color: #16a34a; font-weight: bold;">${totalSettlements > 0 ? totalSettlements.toLocaleString('ar-EG', { minimumFractionDigits: 2 }) : '0.00'}</td>
+               <td style="text-align: center; font-weight: bold; color: ${balanceColor};">${remainingBalance.toLocaleString('ar-EG', { minimumFractionDigits: 2 })}</td>
+               <td style="text-align: center;">
++                <button type="button" class="btn-sm btn-statement-employee" data-id="${emp.id}" title="كشف حساب العهدة">📋 كشف حساب</button>
+                 ${!isReadOnly ? `
+                   <button type="button" class="btn-sm btn-edit-employee" data-id="${emp.id}" title="تعديل">✏️ تعديل</button>
+                   <button type="button" class="btn-sm btn-danger btn-delete-employee" data-id="${emp.id}" title="حذف">🗑️ حذف</button>
+@@ -318,6 +336,127 @@ export const EmployeeUI = {
+     }
+   },
+ 
++  /* ---------------- كشف حساب عهدة الموظف ---------------- */
++  fmtMoney(n) {
++    const v = Number(n) || 0;
++    return v.toLocaleString('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
++  },
++
++  bindStatementEvents() {
++    const closeBtn = document.getElementById('close-employee-statement-btn');
++    const cancelBtn = document.getElementById('cancel-employee-statement-btn');
++    const applyBtn = document.getElementById('btn-apply-statement-filter');
++    const printBtn = document.getElementById('btn-print-employee-statement');
++
++    if (closeBtn) closeBtn.addEventListener('click', () => this.closeCustodyStatementModal());
++    if (cancelBtn) cancelBtn.addEventListener('click', () => this.closeCustodyStatementModal());
++    if (applyBtn) applyBtn.addEventListener('click', () => this.loadCustodyStatement());
++    if (printBtn) printBtn.addEventListener('click', () => this.printCustodyStatement());
++    ['employee-statement-from', 'employee-statement-to'].forEach((id) => {
++      const el = document.getElementById(id);
++      if (el) el.addEventListener('change', () => this.loadCustodyStatement());
++    });
++  },
++
++  async openCustodyStatementModal(employeeId) {
++    const modal = document.getElementById('employee-statement-modal');
++    if (!modal) return;
++    this.currentStatementEmployeeId = Number(employeeId);
++    this.currentStatementData = null;
++    const fromEl = document.getElementById('employee-statement-from');
++    const toEl = document.getElementById('employee-statement-to');
++    if (fromEl) fromEl.value = '';
++    if (toEl) toEl.value = '';
++    modal.classList.add('show');
++    modal.style.display = 'flex';
++    await this.loadCustodyStatement();
++  },
++
++  closeCustodyStatementModal() {
++    const modal = document.getElementById('employee-statement-modal');
++    if (modal) {
++      modal.classList.remove('show');
++      modal.style.display = '';
++    }
++    this.currentStatementEmployeeId = null;
++    this.currentStatementData = null;
++  },
++
++  async loadCustodyStatement() {
++    if (!this.currentStatementEmployeeId) return;
++    const from = (document.getElementById('employee-statement-from')?.value || '').trim();
++    const to = (document.getElementById('employee-statement-to')?.value || '').trim();
++    const bodyEl = document.getElementById('employee-statement-body');
++    const titleEl = document.getElementById('employee-statement-title');
++    if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="6" class="text-center text-muted" style="padding:1.5rem;">جاري تحميل كشف الحساب…</td></tr>`;
++
++    try {
++      const data = await ApiClient.getEmployeeCustodyStatement(this.currentStatementEmployeeId, { from, to });
++      this.currentStatementData = data;
++      const emp = data.employee || {};
++      if (titleEl) {
++        titleEl.textContent = `📋 كشف حساب عهدة — ${emp.name || ''}${emp.phone ? ` (${emp.phone})` : ''}`;
++      }
++      const t = data.totals || {};
++      const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
++      setText('employee-statement-total-advances', `${this.fmtMoney(t.totalAdvances)} ج.م`);
++      setText('employee-statement-total-settlements', `${this.fmtMoney(t.totalSettlements)} ج.م`);
++      setText('employee-statement-balance', `${this.fmtMoney(t.remainingBalance)} ج.م`);
++      const balEl = document.getElementById('employee-statement-balance');
++      if (balEl) balEl.style.color = (Number(t.remainingBalance) || 0) > 0 ? '#dc2626' : (Number(t.remainingBalance) < 0 ? '#16a34a' : 'var(--text-muted)');
++
++      const entries = Array.isArray(data.entries) ? data.entries : [];
++      if (!bodyEl) return;
++      if (!entries.length) {
++        bodyEl.innerHTML = `<tr><td colspan="6" class="text-center text-muted" style="padding:1.5rem;">لا توجد حركات عهدة في هذه الفترة.</td></tr>`;
++        return;
++      }
++      bodyEl.innerHTML = entries.map((e, i) => {
++        const isAdv = e.type === 'advance';
++        return `<tr>
++          <td style="font-weight:700;text-align:center;">${i + 1}</td>
++          <td style="text-align:center;white-space:nowrap;">${Utils.escapeHtml(e.date || '—')}</td>
++          <td>${isAdv
++            ? '<span class="badge badge-danger">صرف عهدة</span>'
++            : '<span class="badge badge-success">تصفية عهدة</span>'}</td>
++          <td style="text-align:center;white-space:nowrap;">${Utils.escapeHtml(e.operationNumber || '—')}</td>
++          <td>${Utils.escapeHtml(e.description || '—')}</td>
++          <td style="text-align:center;font-weight:700;color:${isAdv ? '#dc2626' : '#16a34a'};">${isAdv ? '+' : '−'}${this.fmtMoney(e.amount)}</td>
++        </tr>
++        <tr style="background:rgba(37,99,235,0.04);">
++          <td colspan="5" style="text-align:left;font-size:0.85rem;color:var(--text-muted);">الرصيد بعد الحركة</td>
++          <td style="text-align:center;font-weight:700;color:#2563eb;">${this.fmtMoney(e.runningBalance)}</td>
++        </tr>`;
++      }).join('');
++    } catch (err) {
++      console.error('[EmployeeUI] خطأ في كشف حساب الموظف:', err);
++      if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="6" class="text-center" style="padding:1.5rem;color:var(--color-danger);">${Utils.escapeHtml(err.message || 'تعذر تحميل كشف الحساب')}</td></tr>`;
++    }
++  },
++
++  printCustodyStatement() {
++    const data = this.currentStatementData;
++    if (!data) return;
++    const emp = data.employee || {};
++    const t = data.totals || {};
++    const rows = (data.entries || []).map((e, i) => {
++      const isAdv = e.type === 'advance';
++      return `<tr><td>${i + 1}</td><td>${Utils.escapeHtml(e.date || '')}</td><td>${Utils.escapeHtml(e.typeLabel || (isAdv ? 'صرف عهدة' : 'تصفية عهدة'))}</td><td>${Utils.escapeHtml(e.operationNumber || '')}</td><td>${Utils.escapeHtml(e.description || '')}</td><td>${isAdv ? '+' : '−'}${this.fmtMoney(e.amount)}</td><td>${this.fmtMoney(e.runningBalance)}</td></tr>`;
++    }).join('');
++    const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف حساب عهدة</title>
++      <style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#111}h1{font-size:20px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #999;padding:6px 8px;text-align:right;font-size:13px}th{background:#eee}.tot{margin-top:12px;font-size:14px;line-height:1.9}</style></head>
++      <body><h1>كشف حساب عهدة موظف</h1>
++      <p>الموظف: <b>${Utils.escapeHtml(emp.name || '')}</b> — الهاتف: ${Utils.escapeHtml(emp.phone || '—')} — الوظيفة: ${Utils.escapeHtml(emp.jobTitle || '—')}</p>
++      <table><thead><tr><th>#</th><th>التاريخ</th><th>النوع</th><th>رقم المستند</th><th>البيان</th><th>المبلغ</th><th>الرصيد التراكمي</th></tr></thead><tbody>${rows}</tbody></table>
++      <div class="tot">إجمالي العهد الصادرة: <b>${this.fmtMoney(t.totalAdvances)} ج.م</b><br>
++      إجمالي العهد المصفاة: <b>${this.fmtMoney(t.totalSettlements)} ج.م</b><br>
++      متبقي العهدة: <b>${this.fmtMoney(t.remainingBalance)} ج.م</b></div>
++      <script>window.onload=()=>window.print()<\/script></body></html>`;
++    const w = window.open('', '_blank');
++    if (!w) { UIManager.showToast('المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة', 'danger'); return; }
++    w.document.open(); w.document.write(html); w.document.close();
++  },
++
+   clearAlert() {
+     const alertBox = document.getElementById('employee-form-alert');
+     if (alertBox) {
+diff --git a/js/expenseService.js b/js/expenseService.js
+index 9241988..f79ffeb 100644
+--- a/js/expenseService.js
++++ b/js/expenseService.js
+@@ -212,12 +212,24 @@ export const ExpenseService = {
+     const opNumber = await this.generateOperationNumber();
+     const now = new Date().toISOString();
+ 
++    // نوع واحد فقط: إن وُجد نوع صريح من الواجهة يُحترم، وإلا يُشتق من الروابط القديمة
++    const expenseType = data.expenseType || (data.employeeId ? 'custody' : (data.jobFileId ? 'job' : 'general'));
++    const employeeId = expenseType === 'custody' && data.employeeId ? Number(data.employeeId) : null;
++    const jobFileId = expenseType === 'job' && data.jobFileId ? Number(data.jobFileId) : null;
++    if (expenseType === 'custody' && !employeeId) throw new Error('اختر الموظف المستلم للعهدة.');
++    if (expenseType === 'job' && !jobFileId) throw new Error('اختر بيان الأعمال لهذا المصروف.');
++    if (expenseType !== 'custody' && !data.categoryId) throw new Error('اختر فئة المصروف.');
++
+     const record = {
+       operationNumber: opNumber,
+-      jobFileId: data.jobFileId ? Number(data.jobFileId) : null,
+-      employeeId: data.employeeId ? Number(data.employeeId) : null,
++      expenseType,
++      jobFileId,
++      employeeId,
++      // موظف مختار = صرف عهدة، وبدون ضريبة قيمة مضافة على العهد
++      isAdvance: expenseType === 'custody',
++      vatRate: expenseType === 'custody' ? 0 : (data.vatRate || 0),
+       date: targetDate,
+-      categoryId: Number(data.categoryId),
++      categoryId: expenseType === 'custody' ? null : Number(data.categoryId),
+       description: data.description.trim(),
+       amount: parseFloat(data.amount),
+       notes: data.notes ? data.notes.trim() : '',
+@@ -228,7 +240,6 @@ export const ExpenseService = {
+     try {
+       const serverCreated = await ApiClient.createExpense(record);
+       if (serverCreated && serverCreated.id) {
+-        await StorageManager.addRecord(DB_CONSTANTS.STORES.EXPENSES, serverCreated).catch(() => {});
+         return serverCreated;
+       }
+     } catch (e) {
+@@ -257,12 +268,23 @@ export const ExpenseService = {
+     await FinancialClosingService.checkDateNotClosed(existing.date, 'تعديل مصروف سابق');
+     await FinancialClosingService.checkDateNotClosed(targetDate, 'تعديل مصروف سابق');
+ 
++    // نوع واحد فقط عند التعديل أيضاً؛ غياب النوع يعني اشتقاقه من روابط الطلب القديمة
++    const expenseType = data.expenseType || (data.employeeId ? 'custody' : (data.jobFileId ? 'job' : 'general'));
++    const employeeId = expenseType === 'custody' && data.employeeId ? Number(data.employeeId) : null;
++    const jobFileId = expenseType === 'job' && data.jobFileId ? Number(data.jobFileId) : null;
++    if (expenseType === 'custody' && !employeeId) throw new Error('اختر الموظف المستلم للعهدة.');
++    if (expenseType === 'job' && !jobFileId) throw new Error('اختر بيان الأعمال لهذا المصروف.');
++    if (expenseType !== 'custody' && !data.categoryId) throw new Error('اختر فئة المصروف.');
++
+     const updatedRecord = {
+       ...existing,
+-      jobFileId: data.jobFileId ? Number(data.jobFileId) : null,
+-      employeeId: data.employeeId ? Number(data.employeeId) : null,
++      expenseType,
++      jobFileId,
++      employeeId,
++      isAdvance: expenseType === 'custody',
++      vatRate: expenseType === 'custody' ? 0 : (data.vatRate !== undefined ? data.vatRate : (existing.vatRate || 0)),
+       date: targetDate,
+-      categoryId: Number(data.categoryId),
++      categoryId: expenseType === 'custody' ? null : Number(data.categoryId),
+       description: data.description.trim(),
+       amount: parseFloat(data.amount),
+       notes: data.notes ? data.notes.trim() : '',
+diff --git a/js/expenseUI.js b/js/expenseUI.js
+index d1f0978..c5a04c1 100644
+--- a/js/expenseUI.js
++++ b/js/expenseUI.js
+@@ -37,10 +37,12 @@ import { ClientService } from './clientService.js';
+ import { EmployeeService } from './employeeService.js';
+ import { FinancialClosingService } from './financialClosingService.js';
+ import { ExecutiveDashboardUI } from './executiveDashboardUI.js';
++import { ApiClient } from './apiClient.js';
+ 
+ export const ExpenseUI = {
+   // متغير لحفظ معرف المصروف الجاري حذفه
+   pendingDeleteId: null,
++  currentExpenseType: 'general',
+ 
+   /**
+    * تهيئة أحداث واجهة شاشة المصروفات
+@@ -108,6 +110,16 @@ export const ExpenseUI = {
+       });
+     }
+ 
++    // أحداث اختيار نوع المصروف: عام / يخص بيان أعمال / صرف عهدة لموظف
++    document.querySelectorAll('input[name="expense-type"]').forEach((radio) => {
++      radio.addEventListener('change', () => this.setExpenseType(radio.value));
++    });
++
++    const employeeSelect = document.getElementById('expense-employee-id');
++    if (employeeSelect) {
++      employeeSelect.addEventListener('change', () => this.updateCustodyBalanceHint());
++    }
++
+     // أحداث نافذة تأكيد الحذف
+     const confirmDeleteBtn = document.getElementById('confirm-expense-delete-btn');
+     if (confirmDeleteBtn) {
+@@ -136,6 +148,74 @@ export const ExpenseUI = {
+     }
+   },
+ 
++  /**
++   * ضبط نوع المصروف وإظهار الحقول اللازمة له فقط.
++   * الأنواع: general = مصروف عام، job = يخص بيان أعمال، custody = صرف عهدة لموظف.
++   */
++  setExpenseType(type) {
++    const normalized = ['general', 'job', 'custody'].includes(type) ? type : 'general';
++    this.currentExpenseType = normalized;
++
++    const radio = document.querySelector(`input[name="expense-type"][value="${normalized}"]`);
++    if (radio) radio.checked = true;
++
++    const jobSection = document.getElementById('expense-job-section');
++    const employeeGroup = document.getElementById('expense-employee-group');
++    const categoryGroup = document.getElementById('expense-category-group');
++    const hint = document.getElementById('expense-type-hint');
++    const employeeSelect = document.getElementById('expense-employee-id');
++    const categorySelect = document.getElementById('expense-category');
++
++    const isJob = normalized === 'job';
++    const isCustody = normalized === 'custody';
++
++    if (jobSection) jobSection.hidden = !isJob;
++    if (employeeGroup) employeeGroup.hidden = !isCustody;
++    // العهدة تُصنّف تلقائياً على الخادم؛ لا حاجة لإجبار المستخدم على اختيار فئة لها
++    if (categoryGroup) categoryGroup.hidden = isCustody;
++    if (categorySelect) categorySelect.required = !isCustody;
++    if (employeeSelect) employeeSelect.required = isCustody;
++
++    if (hint) {
++      hint.textContent = isJob
++        ? 'مصروف بيان أعمال: اختر الجهاز ثم المنطقة ثم القطعة ثم بيان الأعمال ثم الفئة والمبلغ.'
++        : isCustody
++          ? 'صرف عهدة: اختر الموظف المستلم فقط. يُسجّل السجل عهدة جديدة له بدون ضريبة قيمة مضافة.'
++          : 'مصروف عام: يكفي إدخال الفئة والبيان والمبلغ.';
++    }
++
++    if (!isCustody) this.clearCustodyBalanceHint();
++    if (isCustody) this.updateCustodyBalanceHint();
++  },
++
++  getExpenseType() {
++    const checked = document.querySelector('input[name="expense-type"]:checked');
++    return checked?.value || this.currentExpenseType || 'general';
++  },
++
++  clearCustodyBalanceHint() {
++    const hint = document.getElementById('expense-employee-balance');
++    if (hint) hint.textContent = '';
++  },
++
++  async updateCustodyBalanceHint() {
++    const hint = document.getElementById('expense-employee-balance');
++    const employeeSelect = document.getElementById('expense-employee-id');
++    if (!hint || !employeeSelect || this.getExpenseType() !== 'custody' || !employeeSelect.value) {
++      this.clearCustodyBalanceHint();
++      return;
++    }
++
++    try {
++      const statement = await ApiClient.getEmployeeCustodyStatement(employeeSelect.value, {});
++      const balance = Number(statement?.totals?.remainingBalance || 0);
++      const formatted = balance.toLocaleString('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
++      hint.textContent = `رصيد عهدة الموظف الحالي قبل هذا الصرف: ${formatted} ج.م`;
++    } catch (err) {
++      hint.textContent = 'تعذر تحميل رصيد العهدة الحالي؛ تحقق من الاتصال قبل الحفظ.';
++    }
++  },
++
+   /**
+    * تحميل وتنظيف شاشة المصروفات ورسم الجدول
+    */
+@@ -190,7 +270,7 @@ export const ExpenseUI = {
+       if (parcelSelect) parcelSelect.innerHTML = '<option value="">-- اختر القطعة --</option>';
+       if (jobFileSelect) {
+         const allJobs = await JobFileService.getAll();
+-        jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
++        jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
+           allJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
+       }
+       this.hideJobPreview();
+@@ -205,7 +285,7 @@ export const ExpenseUI = {
+     if (jobFileSelect) {
+       const allJobs = await JobFileService.getAll();
+       const cityJobs = allJobs.filter(j => Number(j.cityAuthorityId) === Number(cityId));
+-      jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
++      jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
+         cityJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
+     }
+     this.hideJobPreview();
+@@ -226,7 +306,7 @@ export const ExpenseUI = {
+         const cityId = document.getElementById('expense-city-id')?.value;
+         const allJobs = await JobFileService.getAll();
+         const cityJobs = cityId ? allJobs.filter(j => Number(j.cityAuthorityId) === Number(cityId)) : allJobs;
+-        jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
++        jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
+           cityJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
+       }
+       this.hideJobPreview();
+@@ -240,7 +320,7 @@ export const ExpenseUI = {
+     if (jobFileSelect) {
+       const allJobs = await JobFileService.getAll();
+       const areaJobs = allJobs.filter(j => Number(j.areaId) === Number(areaId));
+-      jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
++      jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
+         areaJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
+     }
+     this.hideJobPreview();
+@@ -257,7 +337,7 @@ export const ExpenseUI = {
+     if (!parcelId) {
+       const areaId = document.getElementById('expense-area-id')?.value;
+       const filteredJobs = areaId ? allJobs.filter(j => Number(j.areaId) === Number(areaId)) : allJobs;
+-      jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
++      jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
+         filteredJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
+       this.hideJobPreview();
+       return;
+@@ -265,7 +345,7 @@ export const ExpenseUI = {
+ 
+     const filteredJobs = allJobs.filter(j => Number(j.landParcelId) === Number(parcelId));
+ 
+-    jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
++    jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
+       filteredJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
+ 
+     this.hideJobPreview();
+@@ -335,6 +415,7 @@ export const ExpenseUI = {
+     // تعبئة قائمة أجهزة المدن والموظفين
+     await this.populateCityDropdown();
+     await this.populateEmployeeDropdown();
++    this.setExpenseType('general');
+ 
+     // إظهار النافذة المنبثقة
+     const modal = document.getElementById('expense-modal');
+@@ -361,7 +442,7 @@ export const ExpenseUI = {
+ 
+     if (jobFileSelect) {
+       const allJobs = await JobFileService.getAll();
+-      jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
++      jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
+         allJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
+     }
+     this.hideJobPreview();
+@@ -400,6 +481,10 @@ export const ExpenseUI = {
+       await this.populateJobDropdownHierarchy(expense.jobFileId);
+       await this.populateEmployeeDropdown(expense.employeeId);
+ 
++      const editType = expense.employeeId ? 'custody' : (expense.jobFileId ? 'job' : 'general');
++      document.getElementById('expense-category').value = expense.categoryId || '';
++      this.setExpenseType(editType);
++
+       const modal = document.getElementById('expense-modal');
+       if (modal) modal.classList.add('show');
+ 
+@@ -426,7 +511,7 @@ export const ExpenseUI = {
+     if (!selectedJobFileId) {
+       if (jobFileSelect) {
+         const allJobs = await JobFileService.getAll();
+-        jobFileSelect.innerHTML = '<option value="">-- عام (بدون بيان أعمال) --</option>' +
++        jobFileSelect.innerHTML = '<option value="">-- اختر بيان الأعمال --</option>' +
+           allJobs.map(j => `<option value="${j.id}">${j.fileNumber} - ${j.jobStatement}</option>`).join('');
+         jobFileSelect.value = '';
+       }
+@@ -481,7 +566,7 @@ export const ExpenseUI = {
+ 
+     try {
+       const employees = await EmployeeService.getAll();
+-      empSelect.innerHTML = '<option value="">-- اختر الموظف (اختياري) --</option>' +
++      empSelect.innerHTML = '<option value="">-- اختر الموظف --</option>' +
+         employees.map(e => `<option value="${e.id}">${e.name}${e.jobTitle ? ` (${e.jobTitle})` : ''}</option>`).join('');
+ 
+       if (selectedEmployeeId) {
+@@ -502,6 +587,12 @@ export const ExpenseUI = {
+     const idInput = document.getElementById('expense-id');
+     if (idInput) idInput.value = '';
+ 
++    const jobFileSelect = document.getElementById('expense-job-file-id');
++    if (jobFileSelect) jobFileSelect.value = '';
++    const employeeSelect = document.getElementById('expense-employee-id');
++    if (employeeSelect) employeeSelect.value = '';
++
++    this.setExpenseType('general');
+     this.hideJobPreview();
+     this.hideFormAlert();
+   },
+@@ -519,16 +610,31 @@ export const ExpenseUI = {
+     }
+ 
+     const id = document.getElementById('expense-id').value;
+-    const jobFileId = document.getElementById('expense-job-file-id')?.value;
++    const expenseType = this.getExpenseType();
++    const rawJobFileId = document.getElementById('expense-job-file-id')?.value;
+     const categoryId = document.getElementById('expense-category').value;
+     const description = document.getElementById('expense-description').value;
+     const amount = document.getElementById('expense-amount').value;
+     const date = document.getElementById('expense-date').value;
+-    const employeeId = document.getElementById('expense-employee-id')?.value;
++    const rawEmployeeId = document.getElementById('expense-employee-id')?.value;
+     const notes = document.getElementById('expense-notes').value;
+ 
+-    // --- التحقق من الحقول الإلزامية بحسب الشروط ---
+-    if (!categoryId) {
++    // نوع واحد فقط لكل مصروف: لا جمع بين بيان أعمال وعهدة، والعهدة بلا فئة اجبارية
++    const jobFileId = expenseType === 'job' ? rawJobFileId : '';
++    const employeeId = expenseType === 'custody' ? rawEmployeeId : '';
++
++    // --- التحقق من الحقول الإلزامية بحسب النوع ---
++    if (expenseType === 'job' && !jobFileId) {
++      this.showFormAlert('اختر بيان الأعمال أولاً بالتسلسل: الجهاز ثم المنطقة ثم القطعة ثم رقم بيان الأعمال.', 'danger');
++      return;
++    }
++
++    if (expenseType === 'custody' && !employeeId) {
++      this.showFormAlert('اختر الموظف المستلم للعهدة.', 'danger');
++      return;
++    }
++
++    if (expenseType !== 'custody' && !categoryId) {
+       this.showFormAlert(MESSAGES.CATEGORY_REQUIRED, 'danger');
+       return;
+     }
+@@ -550,9 +656,10 @@ export const ExpenseUI = {
+     }
+ 
+     const payload = {
++      expenseType,
+       jobFileId,
+       employeeId,
+-      categoryId,
++      categoryId: expenseType === 'custody' ? '' : categoryId,
+       description,
+       amount: numericAmount,
+       date,
+diff --git a/js/incomeService.js b/js/incomeService.js
+index d555edb..9d48240 100644
+--- a/js/incomeService.js
++++ b/js/incomeService.js
+@@ -216,6 +216,9 @@ export const IncomeService = {
+       operationNumber: opNumber,
+       jobFileId: data.jobFileId ? Number(data.jobFileId) : null,
+       employeeId: data.employeeId ? Number(data.employeeId) : null,
++      // تصفية عهدة (موظف مختار): بدون ضريبة قيمة مضافة حتى لا يتشوه الرصيد
++      vatRate: data.employeeId ? 0 : (data.vatRate || 0),
++      allowNegativeCustody: data.allowNegativeCustody === true,
+       date: targetDate,
+       categoryId: Number(data.categoryId),
+       description: data.description.trim(),
+@@ -228,7 +231,6 @@ export const IncomeService = {
+     try {
+       const serverCreated = await ApiClient.createIncome(record);
+       if (serverCreated && serverCreated.id) {
+-        await StorageManager.addRecord(DB_CONSTANTS.STORES.INCOMES, serverCreated).catch(() => {});
+         return serverCreated;
+       }
+     } catch (e) {
+@@ -261,6 +263,8 @@ export const IncomeService = {
+       ...existing,
+       jobFileId: data.jobFileId ? Number(data.jobFileId) : null,
+       employeeId: data.employeeId ? Number(data.employeeId) : null,
++      vatRate: data.employeeId ? 0 : (data.vatRate !== undefined ? data.vatRate : (existing.vatRate || 0)),
++      allowNegativeCustody: data.allowNegativeCustody === true,
+       date: targetDate,
+       categoryId: Number(data.categoryId),
+       description: data.description.trim(),
+diff --git a/js/incomeUI.js b/js/incomeUI.js
+index 413dd3b..b41ba26 100644
+--- a/js/incomeUI.js
++++ b/js/incomeUI.js
+@@ -34,6 +34,7 @@ import { LandParcelService } from './landParcelService.js';
+ import { JobFileService } from './jobFileService.js';
+ import { ClientService } from './clientService.js';
+ import { EmployeeService } from './employeeService.js';
++import { ExpenseService } from './expenseService.js';
+ import { FinancialClosingService } from './financialClosingService.js';
+ import { ExecutiveDashboardUI } from './executiveDashboardUI.js';
+ 
+@@ -563,9 +564,48 @@ export const IncomeUI = {
+       return;
+     }
+ 
++    // --- حماية العهدة في الواجهة: التصفية لا تتجاوز مستحق الموظف إلا بتأكيد صريح ---
++    let allowNegativeCustody = false;
++    if (employeeId) {
++      try {
++        const [allExpenses, allIncomes] = await Promise.all([
++          ExpenseService.getAllExpenses().catch(() => []),
++          IncomeService.getAllIncomes().catch(() => []),
++        ]);
++        const empIdNum = Number(employeeId);
++        const custodyOf = (row) => row && row.employeeId && Number(row.employeeId) > 0 ? Number(row.employeeId) : null;
++        let advanced = 0;
++        let settled = 0;
++        allExpenses.forEach(e => { if (custodyOf(e) === empIdNum) advanced += parseFloat(e.amount) || 0; });
++        allIncomes.forEach(i => {
++          if (id && Number(i.id) === Number(id)) return; // استثناء سند التصفية نفسه عند التعديل
++          if (custodyOf(i) === empIdNum) settled += parseFloat(i.amount) || 0;
++        });
++        const available = Math.round((advanced - settled) * 100) / 100;
++        if (numericAmount > available) {
++          const empName = document.getElementById('income-employee-id')?.selectedOptions?.[0]?.textContent?.trim() || 'الموظف';
++          const proceed = confirm(
++            `تحذير عهدة: مبلغ التصفية (${numericAmount.toFixed(2)}) أكبر من رصيد العهدة المستحق (${available.toFixed(2)}) للموظف ${empName}.\n\n` +
++            `هل تريد الحفظ رغم ذلك؟ (سيصبح الرصيد سالباً — مستحقاً للموظف).`
++          );
++          if (!proceed) {
++            this.showFormAlert(
++              `مبلغ التصفية يتجاوز رصيد العهدة المستحق (${available.toFixed(2)}). قلّل المبلغ أو صِفّر العهد أولاً.`,
++              'danger'
++            );
++            return;
++          }
++          allowNegativeCustody = true;
++        }
++      } catch (custodyErr) {
++        console.warn('[IncomeUI] تعذر فحص رصيد العهدة محلياً، سيتكفل السيرفر بالتحقق:', custodyErr?.message);
++      }
++    }
++
+     const payload = {
+       jobFileId,
+       employeeId,
++      allowNegativeCustody,
+       categoryId,
+       description,
+       amount: numericAmount,
+diff --git a/js/jobFileService.js b/js/jobFileService.js
+index c09e316..98deddc 100644
+--- a/js/jobFileService.js
++++ b/js/jobFileService.js
+@@ -201,7 +201,6 @@ export const JobFileService = {
+           jobStatement: serverCreated.jobStatement || serverCreated.statement || newRecord.jobStatement,
+           statement: serverCreated.statement || serverCreated.jobStatement || newRecord.jobStatement
+         };
+-        await StorageManager.addRecord(DB_CONSTANTS.STORES.JOB_FILES, finalRecord).catch(() => {});
+         return finalRecord;
+       }
+     } catch (e) {
+diff --git a/js/landParcelService.js b/js/landParcelService.js
+index c24519d..2b70e86 100644
+--- a/js/landParcelService.js
++++ b/js/landParcelService.js
+@@ -98,7 +98,6 @@ export const LandParcelService = {
+     try {
+       const serverCreated = await ApiClient.createLandParcel(newRecord);
+       if (serverCreated && serverCreated.id) {
+-        await StorageManager.addRecord(DB_CONSTANTS.STORES.LAND_PARCELS, serverCreated).catch(() => {});
+         return serverCreated;
+       }
+     } catch (e) {
+diff --git a/js/projectManagementUI.js b/js/projectManagementUI.js
+index 7a85122..4437d4f 100644
+--- a/js/projectManagementUI.js
++++ b/js/projectManagementUI.js
+@@ -25,15 +25,18 @@ import { MESSAGES } from './messages.js';
+ import { SessionManager } from './sessionManager.js';
+ import { ExportUI } from './exportUI.js';
+ import { Utils } from './utils.js';
++import { ApiClient } from './apiClient.js';
+ 
+ export const ProjectManagementUI = {
+   currentEditId: null,
+   currentJobSummaryData: null,
++  currentParcelDocsId: null,
+ 
+   init() {
+     this.bindCityAuthorityEvents();
+     this.bindAreaEvents();
+     this.bindLandParcelEvents();
++    this.bindParcelDocumentEvents();
+     this.bindClientEvents();
+     this.bindJobFileEvents();
+     this.bindJobSummaryEvents();
+@@ -399,7 +402,9 @@ export const ProjectManagementUI = {
+       const clientsMap = new Map(clients.map(cl => [cl.id, cl]));
+ 
+       tableBody.innerHTML = list.map((item, index) => {
+-        const isReadOnly = SessionManager.isReadOnly();
++        const canEditParcel = SessionManager.hasPermission('landParcels.update');
++        const canDeleteParcel = SessionManager.hasPermission('landParcels.delete');
++        const canViewDocs = SessionManager.hasPermission('landParcels.documents.view');
+         const statusBadge = item.status === 'active' 
+           ? `<span class="badge badge-success">نشط</span>` 
+           : `<span class="badge badge-danger">غير نشط</span>`;
+@@ -418,11 +423,11 @@ export const ProjectManagementUI = {
+             <td dir="ltr" style="text-align: right;">${Utils.escapeHtml(clientPhone)}</td>
+             <td style="text-align: center;">${statusBadge}</td>
+             <td>${Utils.escapeHtml(item.notes || '—')}</td>
+-            <td style="text-align: center;">
+-              ${!isReadOnly ? `
+-                <button type="button" class="btn-sm btn-edit-parcel" data-id="${item.id}">✏️ تعديل</button>
+-                <button type="button" class="btn-sm btn-danger btn-delete-parcel" data-id="${item.id}">🗑️ حذف</button>
+-              ` : '<span class="text-muted">عرض فقط</span>'}
++            <td style="text-align: center; white-space: nowrap;">
++              ${canViewDocs ? `<button type="button" class="btn-sm btn-docs-parcel" data-id="${item.id}" title="أوراق قطعة الأرض">📁 الأوراق</button>` : ''}
++              ${canEditParcel ? `<button type="button" class="btn-sm btn-edit-parcel" data-id="${item.id}">✏️ تعديل</button>` : ''}
++              ${canDeleteParcel ? `<button type="button" class="btn-sm btn-danger btn-delete-parcel" data-id="${item.id}">🗑️ حذف</button>` : ''}
++              ${!canViewDocs && !canEditParcel && !canDeleteParcel ? '<span class="text-muted">عرض فقط</span>' : ''}
+             </td>
+           </tr>
+         `;
+@@ -583,6 +588,13 @@ export const ProjectManagementUI = {
+       tableBody.addEventListener('click', async (e) => {
+         const editBtn = e.target.closest('.btn-edit-parcel');
+         const deleteBtn = e.target.closest('.btn-delete-parcel');
++        const docsBtn = e.target.closest('.btn-docs-parcel');
++
++        if (docsBtn) {
++          const id = docsBtn.getAttribute('data-id');
++          await this.openParcelDocumentsModal(id);
++          return;
++        }
+ 
+         if (editBtn) {
+           const id = editBtn.getAttribute('data-id');
+@@ -669,6 +681,153 @@ export const ProjectManagementUI = {
+     if (modal) modal.classList.remove('show');
+   },
+ 
++  /* ---------------- أوراق قطعة الأرض (المخزنة على الهارد: جهاز > منطقة > قطعة) ---------------- */
++  bindParcelDocumentEvents() {
++    const closeBtn = document.getElementById('btn-close-parcel-docs-modal');
++    const triggerBtn = document.getElementById('btn-trigger-upload');
++    const fileInput = document.getElementById('parcel-doc-file-input');
++    const uploadZone = document.getElementById('parcel-docs-upload-area');
++
++    if (closeBtn) closeBtn.addEventListener('click', () => this.closeParcelDocumentsModal());
++
++    if (triggerBtn && fileInput) {
++      triggerBtn.addEventListener('click', () => fileInput.click());
++      fileInput.addEventListener('change', async () => {
++        const file = fileInput.files && fileInput.files[0];
++        if (!file || !this.currentParcelDocsId) return;
++        const nameEl = document.getElementById('parcel-doc-filename');
++        if (nameEl) nameEl.textContent = `جاري رفع: ${file.name}…`;
++        try {
++          await ApiClient.uploadLandParcelDocument(this.currentParcelDocsId, file);
++          window.UIManager?.showToast('تم رفع المستند بنجاح', 'success');
++          await this.renderParcelDocuments();
++        } catch (err) {
++          window.UIManager?.showToast(err.message || 'تعذر رفع المستند', 'danger');
++          if (nameEl) nameEl.textContent = '';
++        } finally {
++          fileInput.value = '';
++        }
++      });
++    }
++
++    // سحب وإفلات اختياري
++    if (uploadZone) {
++      uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); });
++      uploadZone.addEventListener('drop', async (e) => {
++        e.preventDefault();
++        const file = e.dataTransfer?.files?.[0];
++        if (!file || !this.currentParcelDocsId) return;
++        try {
++          await ApiClient.uploadLandParcelDocument(this.currentParcelDocsId, file);
++          window.UIManager?.showToast('تم رفع المستند بنجاح', 'success');
++          await this.renderParcelDocuments();
++        } catch (err) {
++          window.UIManager?.showToast(err.message || 'تعذر رفع المستند', 'danger');
++        }
++      });
++    }
++
++    const tableBody = document.getElementById('parcel-docs-table-body');
++    if (tableBody) {
++      tableBody.addEventListener('click', async (e) => {
++        const dlBtn = e.target.closest('.btn-download-doc');
++        const delBtn = e.target.closest('.btn-delete-doc');
++        const parcelId = this.currentParcelDocsId;
++        if (!parcelId) return;
++
++        if (dlBtn) {
++          const name = dlBtn.getAttribute('data-name');
++          try {
++            await ApiClient.downloadLandParcelDocument(parcelId, name);
++          } catch (err) {
++            window.UIManager?.showToast(err.message || 'تعذر تحميل الملف', 'danger');
++          }
++          return;
++        }
++
++        if (delBtn) {
++          const name = delBtn.getAttribute('data-name');
++          if (!confirm(`حذف المستند "${name}" نهائياً من الهارد؟`)) return;
++          try {
++            await ApiClient.deleteLandParcelDocument(parcelId, name);
++            window.UIManager?.showToast('تم حذف المستند', 'success');
++            await this.renderParcelDocuments();
++          } catch (err) {
++            window.UIManager?.showToast(err.message || 'تعذر حذف المستند', 'danger');
++          }
++        }
++      });
++    }
++  },
++
++  async openParcelDocumentsModal(parcelId) {
++    const modal = document.getElementById('parcel-docs-modal');
++    if (!modal) return;
++    this.currentParcelDocsId = Number(parcelId);
++    const titleEl = document.getElementById('parcel-docs-modal-title');
++
++    let cityName = '', areaName = '', parcelNumber = '';
++    try {
++      const parcel = await LandParcelService.getById(parcelId);
++      if (parcel) {
++        parcelNumber = parcel.parcelNumber || '';
++        const city = parcel.cityAuthorityId ? await CityAuthorityService.getById(parcel.cityAuthorityId) : null;
++        const area = parcel.areaId ? await AreaService.getById(parcel.areaId) : null;
++        cityName = city ? city.name : '';
++        areaName = area ? area.name : '';
++      }
++    } catch (_) {}
++
++    if (titleEl) {
++      titleEl.textContent = `📂 أوراق قطعة الأرض ${parcelNumber ? `- قطعة ${parcelNumber}` : ''}${cityName ? ` — ${cityName}` : ''}${areaName ? ` / ${areaName}` : ''}`;
++    }
++
++    const canUpload = SessionManager.hasPermission('landParcels.documents.upload');
++    const uploadArea = document.getElementById('parcel-docs-upload-area');
++    if (uploadArea) uploadArea.style.display = canUpload ? 'block' : 'none';
++
++    modal.classList.add('show');
++    await this.renderParcelDocuments();
++  },
++
++  closeParcelDocumentsModal() {
++    const modal = document.getElementById('parcel-docs-modal');
++    if (modal) modal.classList.remove('show');
++    this.currentParcelDocsId = null;
++    const nameEl = document.getElementById('parcel-doc-filename');
++    if (nameEl) nameEl.textContent = '';
++  },
++
++  async renderParcelDocuments() {
++    const tableBody = document.getElementById('parcel-docs-table-body');
++    if (!tableBody || !this.currentParcelDocsId) return;
++    const canDelete = SessionManager.hasPermission('landParcels.documents.delete');
++    const canView = SessionManager.hasPermission('landParcels.documents.view');
++
++    tableBody.innerHTML = `<tr><td colspan="2" class="text-center text-muted" style="padding:1rem;">جاري تحميل الأوراق…</td></tr>`;
++    try {
++      const data = await ApiClient.getLandParcelDocuments(this.currentParcelDocsId);
++      const files = (data && Array.isArray(data.files) ? data.files : (Array.isArray(data) ? data : []));
++      if (!files.length) {
++        tableBody.innerHTML = `<tr><td colspan="2" class="text-center text-muted" style="padding:1.5rem;">لا توجد أوراق مرفوعة لهذه القطعة بعد.</td></tr>`;
++        return;
++      }
++      tableBody.innerHTML = files.map(f => {
++        const name = typeof f === 'string' ? f : (f.name || '');
++        const sizeText = (f && f.sizeText) ? ` <span style="color:var(--text-muted);font-size:0.8rem;">(${Utils.escapeHtml(f.sizeText)})</span>` : '';
++        return `<tr>
++          <td style="font-weight:600; word-break:break-word;">${Utils.escapeHtml(name)}${sizeText}</td>
++          <td style="text-align:center; white-space:nowrap;">
++            ${canView ? `<button type="button" class="btn-sm btn-download-doc" data-name="${Utils.escapeHtml(name)}" title="تحميل">⬇️ تحميل</button>` : ''}
++            ${canDelete ? `<button type="button" class="btn-sm btn-danger btn-delete-doc" data-name="${Utils.escapeHtml(name)}" title="حذف">🗑️ حذف</button>` : ''}
++          </td>
++        </tr>`;
++      }).join('');
++    } catch (err) {
++      tableBody.innerHTML = `<tr><td colspan="2" class="text-center" style="padding:1.5rem;color:var(--color-danger);">${Utils.escapeHtml(err.message || 'تعذر تحميل الأوراق')}</td></tr>`;
++    }
++  },
++
+   /* -------------------------------------------------------------------------- */
+   /* 5. العملاء (Clients)                                                      */
+   /* -------------------------------------------------------------------------- */
+diff --git a/js/sessionManager.js b/js/sessionManager.js
+index 5ea00a6..0552c0f 100644
+--- a/js/sessionManager.js
++++ b/js/sessionManager.js
+@@ -67,6 +67,8 @@ export const SessionManager = {
+       username: user.username,
+       fullName: user.fullName || user.username,
+       role: (user.role || 'VIEWER').toUpperCase(),
++      // الصلاحيات التفصيلية: تحدّد أي عملية مسموحة لهذا المستخدم (غير المدير)
++      permissions: Array.isArray(user.permissions) ? user.permissions : [],
+       loginTime: now,
+       lastActivity: now,
+       status: 'Online'
+@@ -434,6 +436,33 @@ export const SessionManager = {
+     return this.getCurrentRole() === 'VIEWER';
+   },
+ 
++  /**
++   * هل المستخدم الحالي عنده صلاحية تفصيلية معينة (أو أي واحدة من قائمة)؟
++   * المدير له الكل دائماً. غيره: لازم الصلاحية مفعّلة في حسابه.
++   * جلسة قديمة بدون قائمة (user.permissions غير موجودة أصلاً) تُعامل كـ"افتراضي حسب الدور"
++   * لحد ما يسجل دخول من جديد وياخد القائمة المخزنة — عشان ميقفلش على الناس فجأة.
++   * @param {string|string[]} required
++   * @returns {boolean}
++   */
++  hasPermission(required) {
++    const user = this.getCurrentUser();
++    if (!user) return false;
++    if ((user.role || '').toUpperCase() === 'ADMIN') return true;
++    const list = Array.isArray(required) ? required : [required];
++    if (user.permissions === undefined || user.permissions === null) {
++      // جلسة قديمة قبل تسجيل الدخول الجديد: اسمح حسب الدور كاحتياط
++      return this.hasRole(['ACCOUNTANT', 'TREASURER', 'VIEWER']);
++    }
++    const perms = Array.isArray(user.permissions) ? user.permissions : [];
++    if (perms.includes('*')) return true;
++    return list.some(k => perms.includes(k));
++  },
++
++  getPermissions() {
++    const user = this.getCurrentUser();
++    return user && Array.isArray(user.permissions) ? user.permissions : [];
++  },
++
+   /**
+    * التحقق من صلاحية الوصول إلى شاشة معينة بناءً على الدور
+    * @param {string} viewId 
+diff --git a/js/userService.js b/js/userService.js
+index a41d72e..8852888 100644
+--- a/js/userService.js
++++ b/js/userService.js
+@@ -275,6 +275,7 @@ export const UserService = {
+       username: cleanUsername,
+       fullName: cleanFullName,
+       role: roleUpper,
++      permissions: Array.isArray(data.permissions) ? data.permissions : [],
+       passwordHash: passwordHash,
+       salt: salt,
+       isActive: isActive,
+@@ -289,6 +290,7 @@ export const UserService = {
+         username: cleanUsername,
+         password: cleanPassword,
+         role: roleUpper,
++        permissions: userRecord.permissions,
+         fullName: cleanFullName,
+         active: isActive
+       });
+@@ -297,8 +299,8 @@ export const UserService = {
+         userRecord.id = serverCreated.id;
+         userRecord.username = serverCreated.username;
+         userRecord.role = serverCreated.role;
++        if (Array.isArray(serverCreated.permissions)) userRecord.permissions = serverCreated.permissions;
+         userRecord.active = serverCreated.active;
+-        await StorageManager.addRecord(DB_CONSTANTS.STORES.USERS, userRecord).catch(() => {});
+         
+         await this.logAudit(
+           'إضافة مستخدم',
+@@ -348,6 +350,9 @@ export const UserService = {
+ 
+     const cleanFullName = (data.fullName || '').trim();
+     const newRole = (data.role || existingUser.role || '').toUpperCase();
++    const newPermissions = data.permissions !== undefined
++      ? (Array.isArray(data.permissions) ? data.permissions : [])
++      : (Array.isArray(existingUser.permissions) ? existingUser.permissions : undefined);
+     const newActiveState = data.active !== undefined ? Boolean(data.active) : (existingUser.active !== false);
+     const currentRole = (existingUser.role || '').toUpperCase();
+     const currentActive = existingUser.active !== false;
+@@ -382,6 +387,7 @@ export const UserService = {
+       username: existingUser.username,
+       fullName: cleanFullName,
+       role: newRole,
++      permissions: newPermissions !== undefined ? newPermissions : (existingUser.permissions || []),
+       passwordHash: existingUser.passwordHash || '',
+       salt: existingUser.salt || '',
+       isActive: newActiveState,
+@@ -402,6 +408,7 @@ export const UserService = {
+       const serverUpdated = await ApiClient.updateUser(numId, {
+         username: existingUser.username,
+         role: newRole,
++        permissions: newPermissions,
+         active: newActiveState,
+         password: data.password && data.password.trim() ? data.password.trim() : undefined
+       });
+diff --git a/js/userUI.js b/js/userUI.js
+index 43ac55a..3527a5e 100644
+--- a/js/userUI.js
++++ b/js/userUI.js
+@@ -21,11 +21,37 @@ import { UserService } from './userService.js';
+ import { UIManager } from './ui.js';
+ import { Utils } from './utils.js';
+ import { SessionManager } from './sessionManager.js';
++import { ApiClient } from './apiClient.js';
++
++// افتراضيات الدور في الواجهة (مطابقة للسيرفر) — تُستخدم لزر "افتراضيات الدور" وللإضافة بدون تحديد يدوي
++function roleDefaultPermissions(role) {
++  const r = (role || '').toUpperCase();
++  if (r === 'ADMIN') return ['*'];
++  const all = (p) => [`${p}.view`, `${p}.create`, `${p}.update`, `${p}.delete`];
++  const base = [
++    'dashboard.view',
++    ...all('incomes'), ...all('expenses'), ...all('categories'),
++    'statement.view',
++    ...all('cityAuthorities'), ...all('areas'), ...all('landParcels'),
++    'landParcels.documents.view', 'landParcels.documents.upload', 'landParcels.documents.delete',
++    ...all('clients'), ...all('jobFiles'),
++  ];
++  if (r === 'ACCOUNTANT') return [...base, 'reports.view', ...all('employees')];
++  if (r === 'TREASURER') return [...base, 'employees.view'];
++  return [
++    'dashboard.view', 'incomes.view', 'expenses.view', 'categories.view',
++    'statement.view', 'reports.view',
++    'cityAuthorities.view', 'areas.view', 'landParcels.view', 'landParcels.documents.view',
++    'clients.view', 'jobFiles.view', 'employees.view',
++  ];
++}
+ 
+ export const UserUI = {
+   selectedUserIdForDelete: null,
+   activeSubTab: 'list', // 'list' | 'sessions'
+   refreshTimer: null,
++  permissionsCatalog: null,
++  permissionsCatalogPromise: null,
+ 
+   /**
+    * تهيئة التفاعلات والأحداث لشاشة إدارة المستخدمين والجلسات
+@@ -38,9 +64,162 @@ export const UserUI = {
+     this.initDeleteModal();
+     this.initResetPasswordModal();
+     this.initSessionsRefresh();
++    this.initPermissionsPicker();
+     console.log('[UserUI] تم تهيئة شاشة إدارة المستخدمين والمستخدمين المتصلين بنجاح.');
+   },
+ 
++  /* ---------------- منتقي الصلاحيات التفصيلية ---------------- */
++  async loadPermissionsCatalog() {
++    if (this.permissionsCatalog) return this.permissionsCatalog;
++    if (!this.permissionsCatalogPromise) {
++      this.permissionsCatalogPromise = (async () => {
++        try {
++          const list = await ApiClient.getPermissionsCatalog();
++          if (Array.isArray(list) && list.length) {
++            this.permissionsCatalog = list;
++            return list;
++          }
++        } catch (e) {
++          console.warn('[UserUI] تعذر جلب كتالوج الصلاحيات من السيرفر:', e.message);
++        }
++        // احتياطي: كتالوج محلي مطابقة للسيرفر عشان الفورم يفضل يشتغل حتى لو السيرفر واقع مؤقتاً
++        const fallback = [
++          ['dashboard.view', 'عرض لوحة التحكم', 'لوحة التحكم'],
++          ['users.view', 'عرض المستخدمين', 'المستخدمون'], ['users.create', 'إضافة مستخدم', 'المستخدمون'], ['users.update', 'تعديل مستخدم', 'المستخدمون'], ['users.delete', 'حذف مستخدم', 'المستخدمون'],
++          ['online.view', 'عرض المستخدمين المتصلين', 'المستخدمون'], ['activity.view', 'عرض سجل النشاط', 'المستخدمون'],
++          ['incomes.view', 'عرض الإيرادات', 'الإيرادات'], ['incomes.create', 'إضافة إيراد', 'الإيرادات'], ['incomes.update', 'تعديل إيراد', 'الإيرادات'], ['incomes.delete', 'حذف إيراد', 'الإيرادات'],
++          ['expenses.view', 'عرض المصروفات', 'المصروفات'], ['expenses.create', 'إضافة مصروف', 'المصروفات'], ['expenses.update', 'تعديل مصروف', 'المصروفات'], ['expenses.delete', 'حذف مصروف', 'المصروفات'],
++          ['categories.view', 'عرض التصنيفات', 'التصنيفات'], ['categories.create', 'إضافة تصنيف', 'التصنيفات'], ['categories.update', 'تعديل تصنيف', 'التصنيفات'], ['categories.delete', 'حذف تصنيف', 'التصنيفات'],
++          ['statement.view', 'عرض كشف الحساب', 'التقارير'], ['reports.view', 'عرض التقارير', 'التقارير'],
++          ['financialClosing.view', 'عرض شاشة التقفيل المالي', 'التقفيل المالي'], ['financialClosing.create', 'تنفيذ تقفيل مالي', 'التقفيل المالي'],
++          ['cityAuthorities.view', 'عرض أجهزة المدن', 'أجهزة المدن'], ['cityAuthorities.create', 'إضافة جهاز مدينة', 'أجهزة المدن'], ['cityAuthorities.update', 'تعديل جهاز مدينة', 'أجهزة المدن'], ['cityAuthorities.delete', 'حذف جهاز مدينة', 'أجهزة المدن'],
++          ['areas.view', 'عرض المناطق', 'المناطق'], ['areas.create', 'إضافة منطقة', 'المناطق'], ['areas.update', 'تعديل منطقة', 'المناطق'], ['areas.delete', 'حذف منطقة', 'المناطق'],
++          ['landParcels.view', 'عرض قطع الأراضي', 'قطع الأراضي'], ['landParcels.create', 'إضافة قطعة أرض', 'قطع الأراضي'], ['landParcels.update', 'تعديل قطعة أرض', 'قطع الأراضي'], ['landParcels.delete', 'حذف قطعة أرض', 'قطع الأراضي'],
++          ['landParcels.documents.view', 'عرض/تحميل أوراق قطعة الأرض', 'أوراق قطع الأراضي'], ['landParcels.documents.upload', 'رفع أوراق قطعة الأرض', 'أوراق قطع الأراضي'], ['landParcels.documents.delete', 'حذف أوراق قطعة الأرض', 'أوراق قطع الأراضي'],
++          ['clients.view', 'عرض العملاء', 'العملاء'], ['clients.create', 'إضافة عميل', 'العملاء'], ['clients.update', 'تعديل عميل', 'العملاء'], ['clients.delete', 'حذف عميل', 'العملاء'],
++          ['jobFiles.view', 'عرض بيانات الأعمال', 'بيانات الأعمال'], ['jobFiles.create', 'إضافة بيان أعمال', 'بيانات الأعمال'], ['jobFiles.update', 'تعديل بيان أعمال', 'بيانات الأعمال'], ['jobFiles.delete', 'حذف بيان أعمال', 'بيانات الأعمال'],
++          ['employees.view', 'عرض الموظفين', 'الموظفون'], ['employees.create', 'إضافة موظف', 'الموظفون'], ['employees.update', 'تعديل موظف', 'الموظفون'], ['employees.delete', 'حذف موظف', 'الموظفون'],
++          ['backup.view', 'إنشاء/عرض النسخ الاحتياطي', 'النظام'], ['backup.restore', 'استعادة نسخة احتياطية', 'النظام'],
++          ['settings.view', 'عرض الإعدادات', 'النظام'], ['settings.update', 'تعديل الإعدادات', 'النظام'],
++        ].map(([key, label, group]) => ({ key, label, group }));
++        this.permissionsCatalog = fallback;
++        return fallback;
++      })();
++    }
++    return this.permissionsCatalogPromise;
++  },
++
++  renderPermissionsPicker(selected) {
++    const box = document.getElementById('user-permissions-list');
++    const summary = document.getElementById('user-permissions-summary');
++    const groupEl = document.getElementById('user-permissions-group');
++    if (!box) return;
++    const catalog = this.permissionsCatalog || [];
++    const selectedSet = new Set(Array.isArray(selected) ? selected : []);
++    const isAll = selectedSet.has('*');
++
++    if (!catalog.length) {
++      box.innerHTML = '<p style="margin:0;color:var(--text-muted);font-size:var(--font-size-sm);">لا توجد صلاحيات متاحة حالياً.</p>';
++      return;
++    }
++
++    const groups = new Map();
++    catalog.forEach(p => {
++      const g = p.group || 'عام';
++      if (!groups.has(g)) groups.set(g, []);
++      groups.get(g).push(p);
++    });
++
++    box.innerHTML = Array.from(groups.entries()).map(([groupName, items]) => `
++      <div style="margin-bottom:0.75rem;">
++        <div style="font-weight:700;font-size:var(--font-size-sm);color:var(--color-primary);border-bottom:1px solid var(--color-border);padding-bottom:0.25rem;margin-bottom:0.4rem;">${this.escapeHtml(groupName)}</div>
++        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0.25rem 0.75rem;">
++          ${items.map(p => `
++            <label style="display:flex;align-items:center;gap:0.4rem;font-size:var(--font-size-sm);cursor:pointer;padding:0.15rem 0;">
++              <input type="checkbox" class="user-permission-checkbox" value="${this.escapeHtml(p.key)}" ${isAll || selectedSet.has(p.key) ? 'checked' : ''} ${isAll ? 'disabled' : ''}>
++              <span>${this.escapeHtml(p.label)}</span>
++            </label>`).join('')}
++        </div>
++      </div>`).join('');
++
++    box.querySelectorAll('.user-permission-checkbox').forEach(cb => {
++      cb.addEventListener('change', () => this.updatePermissionsSummary());
++    });
++    if (groupEl) groupEl.dataset.isAll = isAll ? 'true' : 'false';
++    this.updatePermissionsSummary();
++  },
++
++  updatePermissionsSummary() {
++    const summary = document.getElementById('user-permissions-summary');
++    const groupEl = document.getElementById('user-permissions-group');
++    if (!summary) return;
++    const role = (document.getElementById('user-role')?.value || '').toUpperCase();
++    const selected = this.getSelectedPermissions();
++    if (role === 'ADMIN' || (selected && selected.includes('*'))) {
++      summary.textContent = '👑 مدير النظام: له كل الصلاحيات تلقائياً (لا حاجة للتحديد).';
++    } else {
++      summary.textContent = `تم تحديد ${selected ? selected.length : 0} صلاحية من ${(this.permissionsCatalog || []).length}.`;
++    }
++    if (groupEl) groupEl.style.opacity = role === 'ADMIN' ? '0.55' : '1';
++  },
++
++  getSelectedPermissions() {
++    const role = (document.getElementById('user-role')?.value || '').toUpperCase();
++    if (role === 'ADMIN') return ['*'];
++    const checked = Array.from(document.querySelectorAll('.user-permission-checkbox:checked')).map(cb => cb.value);
++    return checked;
++  },
++
++  setSelectedPermissions(list) {
++    const set = new Set(Array.isArray(list) ? list : []);
++    const isAll = set.has('*');
++    document.querySelectorAll('.user-permission-checkbox').forEach(cb => {
++      cb.checked = isAll || set.has(cb.value);
++      cb.disabled = isAll;
++    });
++    const groupEl = document.getElementById('user-permissions-group');
++    if (groupEl) groupEl.dataset.isAll = isAll ? 'true' : 'false';
++    this.updatePermissionsSummary();
++  },
++
++  initPermissionsPicker() {
++    const roleSelect = document.getElementById('user-role');
++    if (roleSelect) {
++      roleSelect.addEventListener('change', () => {
++        const role = roleSelect.value.toUpperCase();
++        if (role === 'ADMIN') {
++          this.setSelectedPermissions(['*']);
++        } else {
++          document.querySelectorAll('.user-permission-checkbox').forEach(cb => { cb.disabled = false; });
++          const groupEl = document.getElementById('user-permissions-group');
++          if (groupEl) groupEl.dataset.isAll = 'false';
++          this.updatePermissionsSummary();
++        }
++      });
++    }
++    const selectAll = document.getElementById('btn-select-all-permissions');
++    if (selectAll) selectAll.addEventListener('click', () => {
++      document.querySelectorAll('.user-permission-checkbox').forEach(cb => { cb.checked = true; cb.disabled = false; });
++      this.updatePermissionsSummary();
++    });
++    const clearAll = document.getElementById('btn-clear-all-permissions');
++    if (clearAll) clearAll.addEventListener('click', () => {
++      document.querySelectorAll('.user-permission-checkbox').forEach(cb => { cb.checked = false; cb.disabled = false; });
++      this.updatePermissionsSummary();
++    });
++    const defaults = document.getElementById('btn-role-default-permissions');
++    if (defaults) defaults.addEventListener('click', () => {
++      const role = (document.getElementById('user-role')?.value || 'VIEWER').toUpperCase();
++      this.setSelectedPermissions(roleDefaultPermissions(role));
++    });
++    // تحميل الكتالوج مسبقاً عشان يظهر فور فتح المودال
++    this.loadPermissionsCatalog().then(() => {
++      if (!document.querySelector('.user-permission-checkbox')) {
++        this.renderPermissionsPicker(roleDefaultPermissions(document.getElementById('user-role')?.value || 'VIEWER'));
++      }
++    }).catch(() => {});
++  },
++
+   /**
+    * تهيئة التبديل بين التبويبات المدمجة
+    */
+@@ -398,9 +577,9 @@ export const UserUI = {
+ 
+     form.reset();
+     document.getElementById('user-id').value = '';
+-    
++
+     if (modalTitle) modalTitle.textContent = 'إضافة مستخدم جديد';
+-    
++
+     if (usernameInput) {
+       usernameInput.disabled = false;
+       usernameInput.required = true;
+@@ -421,6 +600,12 @@ export const UserUI = {
+       alertBox.textContent = '';
+     }
+ 
++    // افتراضيات الدور الحالي المختار في الفورم (الافتراضي VIEWER)
++    const roleNow = (document.getElementById('user-role')?.value || 'VIEWER').toUpperCase();
++    this.loadPermissionsCatalog().then(() => {
++      this.renderPermissionsPicker(roleDefaultPermissions(roleNow));
++    }).catch(() => {});
++
+     modal.classList.add('show');
+   },
+ 
+@@ -468,6 +653,13 @@ export const UserUI = {
+       if (roleSelect) roleSelect.value = (user.role || 'VIEWER').toUpperCase();
+       if (activeSelect) activeSelect.value = user.active !== false ? 'true' : 'false';
+ 
++      // الصلاحيات الحالية للمستخدم — لو قديمة ومفيش قايمة، اعرض افتراضيات دوره
++      await this.loadPermissionsCatalog();
++      const currentPerms = Array.isArray(user.permissions) && user.permissions.length
++        ? user.permissions
++        : roleDefaultPermissions(user.role);
++      this.renderPermissionsPicker(currentPerms);
++
+       if (alertBox) {
+         alertBox.className = 'alert-box';
+         alertBox.textContent = '';
+@@ -520,17 +712,18 @@ export const UserUI = {
+     const password = document.getElementById('user-password').value;
+     const role = document.getElementById('user-role').value;
+     const active = document.getElementById('user-active').value === 'true';
++    const permissions = this.getSelectedPermissions();
+ 
+     try {
+       if (saveBtn) saveBtn.disabled = true;
+ 
+       if (id) {
+         // عملية تعديل
+-        await UserService.updateUser(id, { fullName, role, active, password });
++        await UserService.updateUser(id, { fullName, role, active, password, permissions });
+         UIManager.showToast(MESSAGES.USER_UPDATE_SUCCESS || 'تم تعديل بيانات المستخدم بنجاح', 'success');
+       } else {
+         // عملية إضافة
+-        await UserService.addUser({ username, fullName, password, role, active });
++        await UserService.addUser({ username, fullName, password, role, active, permissions });
+         UIManager.showToast(MESSAGES.USER_ADD_SUCCESS || 'تم إضافة المستخدم بنجاح', 'success');
+       }
+ 
+diff --git a/package.json b/package.json
+index 20c94bd..10d05eb 100644
+--- a/package.json
++++ b/package.json
+@@ -5,8 +5,22 @@
+   "description": "برنامج إدارة الخزينة - الإصدار V1.1.0 Stable - المبرمج: أ/ محمد عدلي",
+   "author": "أ/ محمد عدلي",
+   "type": "module",
++  "bin": "desktop-entry.ts",
++  "pkg": {
++    "scripts": [
++      "server/src/**/*.ts",
++      "desktop-entry.ts"
++    ],
++    "assets": [],
++    "targets": [
++      "node24-win-x64"
++    ],
++    "outputPath": "release"
++  },
+   "scripts": {
+     "dev": "tsx server.ts",
++    "build:exe": "esbuild desktop-entry.ts --bundle --platform=node --format=cjs --packages=external --outfile=build/desktop.cjs && pkg build/desktop.cjs --targets node18-win-x64 --compress GZip --output release/Khazina.exe",
++    "build:portable": "npm run build:exe && powershell -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path release/portable) { Remove-Item -Recurse -Force release/portable }; New-Item -ItemType Directory -Force release/portable/app/release/portable | Out-Null; Copy-Item release/Khazina.exe release/portable/Khazina.exe; Copy-Item app/* release/portable/app/ -Recurse -Force; if (Test-Path data) { New-Item -ItemType Directory -Force release/portable/data | Out-Null; Copy-Item data/treasury_db.json release/portable/data/ -Force }; New-Item -ItemType Directory -Force release/portable/uploads/temp,release/portable/uploads/land_documents | Out-Null; Compress-Archive -Path release/portable/* -DestinationPath release/Khazina-Portable.zip -Force; Write-Host 'Portable ZIP ready: release/Khazina-Portable.zip'\"",
+     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+     "start": "node dist/server.cjs",
+     "preview": "vite preview",
+@@ -23,6 +37,7 @@
+     "jspdf": "^4.2.1",
+     "lucide-react": "^0.546.0",
+     "motion": "^12.23.24",
++    "multer": "^2.5.0",
+     "react": "^19.0.1",
+     "react-dom": "^19.0.1",
+     "vite": "^6.2.3",
+@@ -30,6 +45,7 @@
+   },
+   "devDependencies": {
+     "@types/express": "^4.17.25",
++    "@types/multer": "^2.3.0",
+     "@types/node": "^22.14.0",
+     "autoprefixer": "^10.5.5",
+     "esbuild": "^0.25.0",
+diff --git a/server/package.json b/server/package.json
+index 105e0b0..5744ab6 100644
+--- a/server/package.json
++++ b/server/package.json
+@@ -11,8 +11,10 @@
+     "test": "tsx tests/backend.test.ts"
+   },
+   "dependencies": {
++    "@types/multer": "^2.3.0",
+     "dotenv": "^17.2.3",
+-    "express": "^4.21.2"
++    "express": "^4.21.2",
++    "multer": "^2.5.0"
+   },
+   "devDependencies": {
+     "@types/express": "^4.17.21",
+diff --git a/server/src/app.ts b/server/src/app.ts
+index 7f38045..577e614 100644
+--- a/server/src/app.ts
++++ b/server/src/app.ts
+@@ -5,8 +5,8 @@ import { errorHandler } from './middleware/errorHandler';
+ 
+ export const app = express();
+ 
+-app.use(express.json());
+-app.use(express.urlencoded({ extended: true }));
++app.use(express.json({ limit: '50mb' }));
++app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+ 
+ // Health Check
+ app.get('/api/v1/health', (req, res) => {
+diff --git a/server/src/config/env.ts b/server/src/config/env.ts
+index a1e9631..db73cc9 100644
+--- a/server/src/config/env.ts
++++ b/server/src/config/env.ts
+@@ -1,12 +1,51 @@
+ import dotenv from 'dotenv';
+ import path from 'path';
++import fs from 'fs';
++import crypto from 'crypto';
+ 
+ dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+ 
++const LEGACY_KNOWN_SECRET = 'treasury_v1_1_0_stable_jwt_super_secret_key_2026';
++
++/**
++ * سر توقيع JWT:
++ *  1) من `.env` ‏(JWT_SECRET) إن وُجد وكان قوياً وغير معروف.
++ *  2) وإلا يُولَّد عشوائياً ويُحفظ مرة واحدة في data/.jwt_secret (بصلاحيات مقيدة)
++ *     ثم يُعاد استخدامه في كل تشغيل على نفس الجهاز/البيانات.
++ * السر القديم المعروف من الكود لا يُقبل أبداً بعد اليوم.
++ */
++function resolveJwtSecret(): string {
++  const fromEnv = (process.env.JWT_SECRET || '').trim();
++  if (fromEnv && fromEnv !== LEGACY_KNOWN_SECRET && fromEnv.length >= 32) {
++    return fromEnv;
++  }
++
++  const secretFile = path.join(process.cwd(), 'data', '.jwt_secret');
++  try {
++    if (fs.existsSync(secretFile)) {
++      const existing = fs.readFileSync(secretFile, 'utf-8').trim();
++      if (existing.length >= 32 && existing !== LEGACY_KNOWN_SECRET) return existing;
++    }
++  } catch (_) {}
++
++  const generated = crypto.randomBytes(48).toString('hex');
++  try {
++    fs.mkdirSync(path.dirname(secretFile), { recursive: true });
++    fs.writeFileSync(secretFile, generated + '\n', { encoding: 'utf-8', mode: 0o600 });
++    console.log('[Security] تم توليد JWT_SECRET عشوائي وحفظه محلياً في data/.jwt_secret');
++  } catch (e) {
++    console.error('[Security] تعذر حفظ JWT_SECRET المحلي، سيُستخدم سر مؤقت لهذه الجلسة فقط:', e);
++  }
++  return generated;
++}
++
+ export const env = {
+   PORT: process.env.PORT || 3000,
+   NODE_ENV: process.env.NODE_ENV || 'development',
+-  DATABASE_URL: process.env.DATABASE_URL || 'postgresql://treasury:treasury_secret@localhost:5432/treasury_db',
+-  JWT_SECRET: process.env.JWT_SECRET || 'treasury_v1_1_0_stable_jwt_super_secret_key_2026',
++  DATABASE_URL: process.env.DATABASE_URL || 'postgresql://treasury:***@localhost:5432/treasury_db',
++  JWT_SECRET: resolveJwtSecret(),
+   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '24h',
++  // كلمة المرور الأولية لحساب admin عند إنشاء قاعدة فارغة:
++  // من البيئة إن وُجدت، وإلا تُولَّد قوية وتُطبع في الكونسول مرة واحدة.
++  ADMIN_INITIAL_PASSWORD: (process.env.ADMIN_INITIAL_PASSWORD || '').trim(),
+ };
+diff --git a/server/src/database/db.ts b/server/src/database/db.ts
+index 0fb9d22..bf994bb 100644
+--- a/server/src/database/db.ts
++++ b/server/src/database/db.ts
+@@ -1,5 +1,6 @@
+ import fs from 'fs';
+ import path from 'path';
++import crypto from 'crypto';
+ import {
+   UserRecord,
+   CityAuthorityRecord,
+@@ -15,6 +16,8 @@ import {
+   AuditLogRecord
+ } from './schema';
+ import { generateSalt, hashPasswordWithSalt } from '../utils/crypto';
++import { roleDefaultPermissions } from '../utils/permissions';
++import { env } from '../config/env';
+ 
+ export class CentralDatabase {
+   public users: Map<number, UserRecord> = new Map();
+@@ -86,7 +89,16 @@ export class CentralDatabase {
+       if (fs.existsSync(this.dbFilePath)) {
+         const raw = fs.readFileSync(this.dbFilePath, 'utf-8');
+         const state = JSON.parse(raw);
+-        if (state.users) this.users = new Map(state.users);
++        if (state.users) {
++          this.users = new Map(
++            state.users.map(([id, u]: any) => {
++              const role = (u.role || 'VIEWER').toUpperCase();
++              // ترحيل آمن: مستخدم قديم بدون قائمة صلاحيات ياخد افتراضيات دوره (حتى لا يفقد صلاحياته فجأة)
++              const permissions = Array.isArray(u.permissions) ? u.permissions : roleDefaultPermissions(role);
++              return [Number(id), { ...u, role, permissions }];
++            })
++          );
++        }
+         if (state.cityAuthorities) this.cityAuthorities = new Map(state.cityAuthorities);
+         if (state.areas) this.areas = new Map(state.areas);
+         if (state.landParcels) this.landParcels = new Map(state.landParcels);
+@@ -108,21 +120,32 @@ export class CentralDatabase {
+   }
+ 
+   public initDefaultSeedData() {
+-    // Seed default admin user
++    // Seed default admin user — كلمة أولية: من البيئة ADMIN_INITIAL_PASSWORD،
++    // وإلا مولّدة عشوائياً ومطبوعة مرة واحدة + إجبار تغييرها عند أول دخول.
+     if (this.users.size === 0) {
++      const fromEnv = (env.ADMIN_INITIAL_PASSWORD || '').trim();
++      const initialPassword = fromEnv || crypto.randomBytes(9).toString('base64url');
+       const salt = generateSalt();
+-      const passwordHash = hashPasswordWithSalt('admin123', salt);
++      const passwordHash = hashPasswordWithSalt(initialPassword, salt);
+       const adminUser: UserRecord = {
+         id: this.getNextId('users'),
+         username: 'admin',
+         password_hash: passwordHash,
+         salt,
+         role: 'ADMIN',
++        permissions: ['*'], // '*' means all permissions
+         active: true,
++        must_change_password: !fromEnv,
+         created_at: new Date().toISOString(),
+         updated_at: new Date().toISOString(),
+       };
+       this.users.set(adminUser.id, adminUser);
++      if (!fromEnv) {
++        console.log('============================================================');
++        console.log('[Security] كلمة مرور المدير الأولية (admin):', initialPassword);
++        console.log('[Security] سجّل الدخول بها وغيّرها فوراً من شاشة المستخدمين.');
++        console.log('============================================================');
++      }
+     }
+ 
+     // Seed default company settings
+@@ -255,6 +278,8 @@ export class CentralDatabase {
+     const user: UserRecord = {
+       id,
+       ...data,
++      // لو القائمة مش مبعوتة خالص → افتراضيات الدور، ولو مبعوتة (بما فيها []) تتحترم زي ما هي
++      permissions: Array.isArray(data.permissions) ? data.permissions : roleDefaultPermissions(data.role),
+       created_at: now,
+       updated_at: now,
+     };
+diff --git a/server/src/database/schema.ts b/server/src/database/schema.ts
+index d30bd00..6bb1976 100644
+--- a/server/src/database/schema.ts
++++ b/server/src/database/schema.ts
+@@ -6,7 +6,10 @@ export interface UserRecord {
+   password_hash: string;
+   salt: string;
+   role: UserRole;
++  permissions: string[];
+   active: boolean;
++  // إجبار تغيير كلمة المرور عند أول دخول (كلمة أولية مولّدة)
++  must_change_password?: boolean;
+   created_at: string;
+   updated_at: string;
+ }
+@@ -88,6 +91,8 @@ export interface IncomeRecord {
+   category_id?: number;
+   user_id?: number;
+   job_file_id?: number;
++  // تصفية عهدة: الموظف المستلم — وجوده يجعل الحركة تسوية عهدة (انظر utils/custody.ts)
++  employee_id?: number;
+   statement?: string;
+   created_at: string;
+ }
+@@ -95,6 +100,8 @@ export interface IncomeRecord {
+ export interface ExpenseRecord {
+   id: number;
+   operation_number?: string;
++  // نوع واحد فقط: general | job | custody. القيم القديمة تُشتق عند القراءة/التحديث.
++  expense_type?: 'general' | 'job' | 'custody';
+   date: string;
+   amount: number;
+   vat_rate: number;
+diff --git a/server/src/middleware/auditMiddleware.ts b/server/src/middleware/auditMiddleware.ts
+index a54e392..490c76a 100644
+--- a/server/src/middleware/auditMiddleware.ts
++++ b/server/src/middleware/auditMiddleware.ts
+@@ -2,6 +2,30 @@ import { Response, NextFunction } from 'express';
+ import { AuthenticatedRequest } from './authMiddleware';
+ import { db } from '../database/db';
+ 
++const SENSITIVE_KEYS = new Set([
++  'password',
++  'password_hash',
++  'passwordHash',
++  'current_password',
++  'new_password',
++  'currentPassword',
++  'newPassword',
++  'salt',
++]);
++
++function scrubBody(body: any): any {
++  if (body === null || body === undefined) return body;
++  if (Array.isArray(body)) return body.map(scrubBody);
++  if (typeof body === 'object') {
++    const out: Record<string, any> = {};
++    for (const [k, v] of Object.entries(body)) {
++      out[k] = SENSITIVE_KEYS.has(k) ? '[redacted]' : scrubBody(v);
++    }
++    return out;
++  }
++  return body;
++}
++
+ export function auditMiddleware(action: string, entity: string) {
+   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+     const originalSend = res.send;
+@@ -20,7 +44,7 @@ export function auditMiddleware(action: string, entity: string) {
+               url: req.originalUrl,
+               params: req.params,
+               query: req.query,
+-              body: req.method !== 'GET' ? req.body : undefined,
++              body: req.method !== 'GET' ? scrubBody(req.body) : undefined,
+             },
+             ip_address: req.ip || req.socket.remoteAddress,
+           });
+diff --git a/server/src/middleware/authMiddleware.ts b/server/src/middleware/authMiddleware.ts
+index 950a8a3..79af957 100644
+--- a/server/src/middleware/authMiddleware.ts
++++ b/server/src/middleware/authMiddleware.ts
+@@ -1,80 +1,70 @@
+ import { Request, Response, NextFunction } from 'express';
+ import { verifyJwt, TokenPayload } from '../utils/jwt';
+ import { errorResponse } from '../utils/response';
++import { db } from '../database/db';
+ 
+ export interface AuthenticatedRequest extends Request {
+   user?: TokenPayload;
+ }
+ 
+-export function authMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
++/**
++ * مصدر الهوية الوحيد = توكن JWT صالح الموقّع غير المنتهي،
++ * ثم تُعاد قراءة المستخدم من قاعدة البيانات في كل طلب:
++ *  - مستخدم محذوف/معطّل → 401 فوراً (حتى لو التوكن لسه ساري)
++ *  - صلاحيات/دور حاليان من DB هما المعتدلان، لا نسخة التوكن القديمة
++ *
++ * لا يوجد أي مسار بديل: لا هيدر جلسة قابل للتزوير، ولا هوية افتراضية.
++ */
++function resolveLiveUser(req: AuthenticatedRequest, res: Response): boolean {
+   const authHeader = req.headers.authorization;
+-  if (authHeader && authHeader.startsWith('Bearer ')) {
+-    const token = authHeader.substring(7);
+-    const payload = verifyJwt(token);
+-    if (payload) {
+-      req.user = payload;
+-      return next();
+-    }
++  if (!authHeader || !authHeader.startsWith('Bearer ')) {
++    errorResponse(res, 'UNAUTHORIZED', 401, 'لم يتم التحقق من هويتك — سجّل الدخول أولاً');
++    return false;
++  }
++
++  const payload = verifyJwt(authHeader.substring(7));
++  if (!payload) {
++    errorResponse(res, 'UNAUTHORIZED', 401, 'جلسة غير صالحة أو منتهية — سجّل الدخول من جديد');
++    return false;
+   }
+ 
+-  // التحقق من ترويسة بيانات الجلسة المرسلة من الواجهة الأمامية
+-  const userDataHeader = req.headers['x-user-data'];
+-  if (userDataHeader) {
+-    try {
+-      const decoded = decodeURIComponent(String(userDataHeader));
+-      const parsed = JSON.parse(decoded);
+-      if (parsed && (parsed.username || parsed.role)) {
+-        req.user = {
+-          id: Number(parsed.id) || 1,
+-          username: parsed.username || 'admin',
+-          role: (parsed.role || 'ADMIN').toUpperCase() as any
+-        };
+-        return next();
+-      }
+-    } catch (_) {}
++  const live = db.getUserById(payload.id);
++  if (!live || !live.active) {
++    errorResponse(res, 'UNAUTHORIZED', 401, 'الحساب لم يعد موجوداً أو تم تعطيله');
++    return false;
+   }
+ 
+-  // التعيين الافتراضي لضمان استمرارية الحفظ وعدم رفض أو ضياع أي بيانات يتم إدخالها
++  // الهوية الحية: الدور والصلاحيات من DB الآن (تجاهل نسخة التوكن عند التعارض)
+   req.user = {
+-    id: 1,
+-    username: 'admin',
+-    role: 'ADMIN',
++    id: live.id,
++    username: live.username,
++    role: live.role,
++    permissions: Array.isArray(live.permissions) ? live.permissions : [],
++    must_change_password: !!live.must_change_password,
++    iat: payload.iat,
++    exp: payload.exp,
+   };
++  return true;
++}
++
++export function authMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
++  if (!resolveLiveUser(req, res)) return;
+   next();
+ }
+ 
++/**
++ * للمسارات العامة المقصودة (مثل قراءة الإعدادات العامة):
++ * بلا توكن → يمر بدون مستخدم (req.user = undefined)،
++ * وبتوكن صالح → تُحمَّل الهوية الحية،
++ * وبتوكن فاسد/منتهٍ/لمستخدم معطّل → 401 (لا تجاوز صامت).
++ * هذا الاختياري لا يمنح أي صلاحية بذاته؛ البوابات downstream تقرر.
++ */
+ export function optionalAuthMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+   const authHeader = req.headers.authorization;
+-  if (authHeader && authHeader.startsWith('Bearer ')) {
+-    const token = authHeader.substring(7);
+-    const payload = verifyJwt(token);
+-    if (payload) {
+-      req.user = payload;
+-      return next();
+-    }
++  if (!authHeader || !authHeader.startsWith('Bearer ')) {
++    req.user = undefined;
++    return next();
+   }
+-
+-  const userDataHeader = req.headers['x-user-data'];
+-  if (userDataHeader) {
+-    try {
+-      const decoded = decodeURIComponent(String(userDataHeader));
+-      const parsed = JSON.parse(decoded);
+-      if (parsed && (parsed.username || parsed.role)) {
+-        req.user = {
+-          id: Number(parsed.id) || 1,
+-          username: parsed.username || 'admin',
+-          role: (parsed.role || 'ADMIN').toUpperCase() as any
+-        };
+-        return next();
+-      }
+-    } catch (_) {}
+-  }
+-
+-  req.user = {
+-    id: 1,
+-    username: 'admin',
+-    role: 'ADMIN',
+-  };
++  if (!resolveLiveUser(req, res)) return;
+   next();
+ }
+-
+diff --git a/server/src/middleware/roleMiddleware.ts b/server/src/middleware/roleMiddleware.ts
+index e1f79ee..8a81399 100644
+--- a/server/src/middleware/roleMiddleware.ts
++++ b/server/src/middleware/roleMiddleware.ts
+@@ -3,6 +3,10 @@ import { AuthenticatedRequest } from './authMiddleware';
+ import { errorResponse } from '../utils/response';
+ import { UserRole } from '../database/schema';
+ 
++/**
++ * بوابة الدور: المدير يمر دائماً، وغيره يحتاج دوره ضمن المسموح.
++ * ملحوظة: الصلاحيات التفصيلية (permissionMiddleware) تأتي بعدها لضبط أدق.
++ */
+ export function roleMiddleware(allowedRoles: UserRole[]) {
+   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+     if (!req.user) {
+diff --git a/server/src/modules/auth/authController.ts b/server/src/modules/auth/authController.ts
+index 0b18852..752611a 100644
+--- a/server/src/modules/auth/authController.ts
++++ b/server/src/modules/auth/authController.ts
+@@ -1,6 +1,6 @@
+ import { Request, Response } from 'express';
+ import { db } from '../../database/db';
+-import { verifyPassword } from '../../utils/crypto';
++import { generateSalt, hashPasswordWithSalt, verifyPassword } from '../../utils/crypto';
+ import { signJwt } from '../../utils/jwt';
+ import { successResponse, errorResponse } from '../../utils/response';
+ 
+@@ -30,6 +30,8 @@ export class AuthController {
+         id: user.id,
+         username: user.username,
+         role: user.role,
++        permissions: user.permissions,
++        must_change_password: !!user.must_change_password,
+       });
+ 
+       db.createAuditLog({
+@@ -49,6 +51,8 @@ export class AuthController {
+             id: user.id,
+             username: user.username,
+             role: user.role,
++            permissions: user.permissions,
++            must_change_password: !!user.must_change_password,
+           },
+         },
+         'تم تسجيل الدخول بنجاح'
+@@ -72,8 +76,56 @@ export class AuthController {
+       id: user.id,
+       username: user.username,
+       role: user.role,
++      permissions: user.permissions,
++      must_change_password: !!user.must_change_password,
+       active: user.active,
+       created_at: user.created_at,
+     });
+   }
++
++  /**
++   * تغيير كلمة المرور الخاصة بالمستخدم الحالي (صاحب التوكن).
++   * يُستخدم لفرض تغيير الكلمة الأولية (must_change_password) ولأي تغيير ذاتي لاحق.
++   * بعد التغيير يُرفع العلم وتُبطل كل التوكنات السابقة عملياً عند الدخول التالي
++   * (الهوية الحية تُقرأ من DB في كل طلب، لكن التوكنات القديمة تظل صالحة حتى انتهائها
++   * ما لم يُعطَّل الحساب — انظر خطة الإصلاح: إعادة قراءة حية كل طلب).
++   */
++  public static async changePassword(req: any, res: Response) {
++    try {
++      if (!req.user) {
++        return errorResponse(res, 'UNAUTHORIZED', 401, 'غير مسجل الدخول');
++      }
++      const { current_password, new_password } = req.body || {};
++      if (!current_password || !new_password) {
++        return errorResponse(res, 'VALIDATION_ERROR', 400, 'برجاء تقديم كلمة المرور الحالية والجديدة');
++      }
++      if (String(new_password).length < 8) {
++        return errorResponse(res, 'VALIDATION_ERROR', 400, 'كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل');
++      }
++      const user = db.getUserById(req.user.id);
++      if (!user) {
++        return errorResponse(res, 'USER_NOT_FOUND', 401, 'المستخدم غير موجود');
++      }
++      if (!verifyPassword(String(current_password), user.salt, user.password_hash)) {
++        return errorResponse(res, 'INVALID_CREDENTIALS', 401, 'كلمة المرور الحالية غير صحيحة');
++      }
++      const salt = generateSalt();
++      db.updateUser(user.id, {
++        salt,
++        password_hash: hashPasswordWithSalt(String(new_password), salt),
++        must_change_password: false,
++      });
++      db.createAuditLog({
++        user_id: user.id,
++        username: user.username,
++        action: 'CHANGE_PASSWORD',
++        entity: 'auth',
++        details: { ip: req.ip },
++        ip_address: req.ip,
++      });
++      return successResponse(res, { changed: true }, 'تم تغيير كلمة المرور بنجاح — سجّل الدخول من جديد');
++    } catch (error: any) {
++      return errorResponse(res, 'CHANGE_PASSWORD_FAILED', 400, error.message);
++    }
++  }
+ }
+diff --git a/server/src/modules/backup/backupController.ts b/server/src/modules/backup/backupController.ts
+index e9e2e25..129aff8 100644
+--- a/server/src/modules/backup/backupController.ts
++++ b/server/src/modules/backup/backupController.ts
+@@ -265,6 +265,8 @@ export class BackupController {
+             category_id: inc.category_id || inc.categoryId ? Number(inc.category_id || inc.categoryId) : undefined,
+             user_id: Number(inc.user_id || inc.userId || inc.created_by || 1),
+             job_file_id: inc.job_file_id || inc.jobFileId ? Number(inc.job_file_id || inc.jobFileId) : undefined,
++            // إصلاح استعادة تصفيات العهدة: الحفاظ على علاقة التصفية بالموظف
++            employee_id: inc.employee_id || inc.employeeId ? Number(inc.employee_id || inc.employeeId) : undefined,
+             statement: stmt,
+             created_at: inc.created_at || new Date().toISOString()
+           });
+diff --git a/server/src/modules/employees/employeeController.ts b/server/src/modules/employees/employeeController.ts
+index 00e0466..c704cd4 100644
+--- a/server/src/modules/employees/employeeController.ts
++++ b/server/src/modules/employees/employeeController.ts
+@@ -1,16 +1,148 @@
+ import { Request, Response } from 'express';
+ import { db } from '../../database/db';
+ import { successResponse, errorResponse } from '../../utils/response';
++import { getCustodyEmployeeId } from '../../utils/custody';
++import { EmployeeRecord } from '../../database/schema';
++
++const round2 = (n: number) => Math.round(n * 100) / 100;
++
++function dateKey(d: string): string {
++  return String(d || '').split('T')[0];
++}
++
++export interface CustodyStatementEntry {
++  date: string;
++  type: 'advance' | 'settlement';
++  typeLabel: string;
++  id: number;
++  operationNumber: string;
++  description: string;
++  amount: number;
++  signedAmount: number;
++  runningBalance: number;
++  createdAt: string;
++}
++
++const EMPLOYEE_FIELDS = ['name', 'phone', 'job_title', 'notes'] as const;
+ 
+ export class EmployeeController {
++  public static findDuplicateEmployee(data: { name?: string; phone?: string; job_title?: string }): EmployeeRecord | undefined {
++    const name = String(data.name || '').trim().toLowerCase();
++    const phone = String(data.phone || '').trim();
++    const jobTitle = String(data.job_title || '').trim().toLowerCase();
++    if (!name) return undefined;
++    return Array.from(db.employees.values()).find((e) => {
++      return String(e.name || '').trim().toLowerCase() === name &&
++        String(e.phone || '').trim() === phone &&
++        String((e as any).job_title || '').trim().toLowerCase() === jobTitle;
++    });
++  }
++
+   public static async getAll(req: Request, res: Response) {
+     return successResponse(res, Array.from(db.employees.values()));
+   }
+ 
++  /**
++   * كشف حساب موظف (عهدة): كل صرف (+مدين) وتصفية (-دائن) مرتبة زمنياً برصيد تراكمي.
++   * فلاتر اختيارية: ?from=YYYY-MM-DD&to=YYYY-MM-DD
++   */
++  public static async getCustodyStatement(req: Request, res: Response) {
++    const id = parseInt(req.params.id, 10);
++    const employee = db.employees.get(id);
++    if (!employee) return errorResponse(res, 'NOT_FOUND', 404, 'الموظف غير موجود');
++
++    const from = String(req.query.from || '').trim();
++    const to = String(req.query.to || '').trim();
++    if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) {
++      return errorResponse(res, 'VALIDATION_ERROR', 400, 'صيغة تاريخ البداية غير صالحة (YYYY-MM-DD)');
++    }
++    if (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
++      return errorResponse(res, 'VALIDATION_ERROR', 400, 'صيغة تاريخ النهاية غير صالحة (YYYY-MM-DD)');
++    }
++
++    const raw: Array<Omit<CustodyStatementEntry, 'runningBalance'>> = [];
++
++    for (const e of Array.from(db.expenses.values())) {
++      if (getCustodyEmployeeId(e) !== id) continue;
++      raw.push({
++        date: dateKey(e.date),
++        type: 'advance',
++        typeLabel: 'صرف عهدة',
++        id: e.id,
++        operationNumber: e.operation_number || '',
++        description: e.statement || '',
++        amount: round2(parseFloat((e as any).amount) || 0),
++        signedAmount: round2(parseFloat((e as any).amount) || 0),
++        createdAt: e.created_at || '',
++      });
++    }
++    for (const i of Array.from(db.incomes.values())) {
++      if (getCustodyEmployeeId(i) !== id) continue;
++      const amt = round2(parseFloat((i as any).amount) || 0);
++      raw.push({
++        date: dateKey(i.date),
++        type: 'settlement',
++        typeLabel: 'تصفية عهدة',
++        id: i.id,
++        operationNumber: i.operation_number || '',
++        description: i.statement || '',
++        amount: amt,
++        signedAmount: round2(-amt),
++        createdAt: i.created_at || '',
++      });
++    }
++
++    raw.sort((a, b) => {
++      if (a.date !== b.date) return a.date.localeCompare(b.date);
++      // نفس اليوم: الصرف قبل التصفية (حتى لا يظهر سالب لحظي وهمي)، ثم أقدم إنشاءً أولاً
++      if (a.type !== b.type) return a.type === 'advance' ? -1 : 1;
++      return String(a.createdAt).localeCompare(String(b.createdAt)) || a.id - b.id;
++    });
++
++    let running = 0;
++    let totalAdvances = 0;
++    let totalSettlements = 0;
++    const entries: CustodyStatementEntry[] = raw.map((r) => {
++      running = round2(running + r.signedAmount);
++      if (r.type === 'advance') totalAdvances = round2(totalAdvances + r.amount);
++      else totalSettlements = round2(totalSettlements + r.amount);
++      return { ...r, runningBalance: round2(running) };
++    });
++
++    const filtered = entries.filter((e) => {
++      if (from && e.date < from) return false;
++      if (to && e.date > to) return false;
++      return true;
++    });
++
++    return successResponse(res, {
++      employee: {
++        id: employee.id,
++        name: employee.name,
++        phone: employee.phone || '',
++        jobTitle: (employee as any).job_title || '',
++      },
++      period: { from: from || null, to: to || null },
++      totals: {
++        totalAdvances,
++        totalSettlements,
++        remainingBalance: round2(totalAdvances - totalSettlements),
++        advancesCount: entries.filter((e) => e.type === 'advance').length,
++        settlementsCount: entries.filter((e) => e.type === 'settlement').length,
++      },
++      entries: filtered,
++    });
++  }
++
+   public static async create(req: Request, res: Response) {
+     try {
+       const { name, phone, job_title, notes } = req.body;
+       if (!name) return errorResponse(res, 'VALIDATION_ERROR', 400, 'اسم الموظف مطلوب');
++      // حماية من التكرار (مثلما كان يحدث من الواجهة): نفس الاسم+الهاتف+المسمى = موجود أصلاً
++      const duplicate = EmployeeController.findDuplicateEmployee({ name, phone, job_title });
++      if (duplicate) {
++        return errorResponse(res, 'DUPLICATE_EMPLOYEE', 409, 'هذا الموظف موجود من قبل (نفس الاسم ورقم الهاتف والمسمى الوظيفي)');
++      }
+       const record = db.createEmployee({ name, phone, job_title, notes });
+       return successResponse(res, record, 'تم إضافة الموظف بنجاح', 201);
+     } catch (error: any) {
+@@ -22,7 +154,14 @@ export class EmployeeController {
+     const id = parseInt(req.params.id, 10);
+     const existing = db.employees.get(id);
+     if (!existing) return errorResponse(res, 'NOT_FOUND', 404, 'الموظف غير موجود');
+-    const updated = { ...existing, ...req.body };
++    if (req.body.name !== undefined && !String(req.body.name).trim()) {
++      return errorResponse(res, 'VALIDATION_ERROR', 400, 'اسم الموظف مطلوب');
++    }
++    // قائمة بيضاء: لا يُكتب من الطلب إلا حقول الموظف المعروفة (لا id ولا حقول محقونة)
++    const updated: any = { ...existing };
++    for (const f of EMPLOYEE_FIELDS) {
++      if (req.body[f] !== undefined) updated[f] = req.body[f];
++    }
+     db.employees.set(id, updated);
+     db.saveToDisk();
+     return successResponse(res, updated);
+@@ -30,6 +169,20 @@ export class EmployeeController {
+ 
+   public static async delete(req: Request, res: Response) {
+     const id = parseInt(req.params.id, 10);
++    if (!db.employees.has(id)) return errorResponse(res, 'NOT_FOUND', 404, 'الموظف غير موجود');
++
++    // حماية السيرفر (لا الواجهة فقط): لا حذف لموظف له حركات عهدة
++    const hasExpense = Array.from(db.expenses.values()).some((e) => Number((e as any).employee_id) === id);
++    const hasIncome = Array.from(db.incomes.values()).some((i) => Number((i as any).employee_id) === id);
++    if (hasExpense || hasIncome) {
++      return errorResponse(
++        res,
++        'REFERENCE_ERROR',
++        400,
++        'لا يمكن حذف موظف مرتبط بحركات مالية (عهد مسجلة). عطّل مرجعيته أولاً بتصفية عهده أو انقل حركاته.'
++      );
++    }
++
+     const success = db.employees.delete(id);
+     if (!success) return errorResponse(res, 'NOT_FOUND', 404, 'الموظف غير موجود');
+     db.saveToDisk();
+diff --git a/server/src/modules/expenses/expenseController.ts b/server/src/modules/expenses/expenseController.ts
+index a243101..da396e4 100644
+--- a/server/src/modules/expenses/expenseController.ts
++++ b/server/src/modules/expenses/expenseController.ts
+@@ -2,6 +2,56 @@ import { Request, Response } from 'express';
+ import { db } from '../../database/db';
+ import { successResponse, errorResponse } from '../../utils/response';
+ import { ClosingProtectionService } from '../../services/closingProtectionService';
++import {
++  assertCustodyStillCovered,
++  assertEmployeeExists,
++  computeCustodyTotals,
++  effectiveVatRate,
++  getCustodyEmployeeId,
++} from '../../utils/custody';
++
++type ExpenseType = 'general' | 'job' | 'custody';
++
++function parsePositiveId(raw: any): number | undefined {
++  if (raw === undefined || raw === null || raw === '') return undefined;
++  const n = parseInt(String(raw), 10);
++  return Number.isFinite(n) && n > 0 ? n : undefined;
++}
++
++function resolveExpenseType(body: any, fallback?: any): ExpenseType {
++  const requested = body?.expense_type ?? body?.expenseType;
++  if (requested === 'general' || requested === 'job' || requested === 'custody') return requested;
++  if (requested !== undefined && requested !== null && requested !== '') {
++    throw new Error('نوع المصروف غير صالح. اختر: مصروف عام، مصروف بيان أعمال، أو صرف عهدة لموظف.');
++  }
++
++  const employeeId = parsePositiveId(body?.employee_id ?? body?.employeeId ?? fallback?.employee_id);
++  if (employeeId) return 'custody';
++  const jobFileId = parsePositiveId(body?.job_file_id ?? body?.jobFileId ?? fallback?.job_file_id);
++  if (jobFileId) return 'job';
++  return 'general';
++}
++
++function normalizeExpenseLinks(args: {
++  expenseType: ExpenseType;
++  employeeId?: number;
++  jobFileId?: number;
++  categoryId?: number;
++}): { expenseType: ExpenseType; employeeId?: number; jobFileId?: number; categoryId?: number; isAdvance: boolean } {
++  const { expenseType } = args;
++  if (expenseType === 'custody') {
++    if (!args.employeeId) throw new Error('اختر الموظف المستلم للعهدة.');
++    // العهدة لا ترتبط ببيان أعمال ولا تحتاج فئة تشغيلية: رابط الموظف وحده هو المصدر
++    return { expenseType, employeeId: args.employeeId, jobFileId: undefined, categoryId: undefined, isAdvance: true };
++  }
++  if (expenseType === 'job') {
++    if (!args.jobFileId) throw new Error('اختر بيان الأعمال لهذا المصروف.');
++    if (!args.categoryId) throw new Error('اختر فئة المصروف.');
++    return { expenseType, employeeId: undefined, jobFileId: args.jobFileId, categoryId: args.categoryId, isAdvance: false };
++  }
++  if (!args.categoryId) throw new Error('اختر فئة المصروف.');
++  return { expenseType, employeeId: undefined, jobFileId: undefined, categoryId: args.categoryId, isAdvance: false };
++}
+ 
+ export class ExpenseController {
+   public static async getAll(req: Request, res: Response) {
+@@ -44,22 +94,35 @@ export class ExpenseController {
+         db.rollbackTransaction();
+         return errorResponse(res, 'VALIDATION_ERROR', 400, 'قيمة المبلغ يجب أن تكون رقماً موجباً أكبر من الصفر');
+       }
+-      const numVatRate = vat_rate !== undefined ? parseFloat(vat_rate) : 0.14;
++
++      // صرف عهدة = موظف مختار. بدون ضريبة قيمة مضافة على حركات العهدة.
++      const expenseType = resolveExpenseType(req.body);
++      const links = normalizeExpenseLinks({
++        expenseType,
++        employeeId: parsePositiveId(employee_id),
++        jobFileId: parsePositiveId(job_file_id),
++        categoryId: parsePositiveId(category_id),
++      });
++      const custodyEmployeeId = links.employeeId ?? null;
++      if (custodyEmployeeId) assertEmployeeExists(custodyEmployeeId, db.employees);
++      const numVatRate = effectiveVatRate(custodyEmployeeId, vat_rate, 0.14);
+       const vatAmount = numAmount * numVatRate;
+       const netAmount = numAmount + vatAmount;
+ 
+       const record = db.createExpense({
+         operation_number,
++        expense_type: links.expenseType,
+         date,
+         amount: numAmount,
+         vat_rate: numVatRate,
+         vat_amount: parseFloat(vatAmount.toFixed(2)),
+         net_amount: parseFloat(netAmount.toFixed(2)),
+-        category_id: category_id ? parseInt(category_id, 10) : undefined,
++        category_id: links.categoryId,
+         user_id: req.user?.id,
+-        job_file_id: job_file_id ? parseInt(job_file_id, 10) : undefined,
+-        employee_id: employee_id ? parseInt(employee_id, 10) : undefined,
+-        is_advance: Boolean(is_advance),
++        job_file_id: links.jobFileId,
++        employee_id: links.employeeId,
++        // القاعدة المعتمدة: نوع custody وحده يعني عهدة، ويُحفظ متسقاً مع الحقول القديمة.
++        is_advance: links.isAdvance,
+         statement,
+       });
+ 
+@@ -108,25 +171,53 @@ export class ExpenseController {
+         }
+         updatedAmount = numAmount;
+       }
+-      const updatedVatRate = vat_rate !== undefined ? parseFloat(vat_rate) : existing.vat_rate;
++
++      // النوع والروابط تُحلّ معاً: غياب الحقل يعني الاحتفاظ بالقيمة، وnull وحده يعني إلغاء الرابط
++      const expenseType = resolveExpenseType(req.body, existing);
++      const links = normalizeExpenseLinks({
++        expenseType,
++        employeeId: employee_id !== undefined ? parsePositiveId(employee_id) : parsePositiveId(existing.employee_id),
++        jobFileId: job_file_id !== undefined ? parsePositiveId(job_file_id) : parsePositiveId(existing.job_file_id),
++        categoryId: category_id !== undefined ? parsePositiveId(category_id) : parsePositiveId(existing.category_id),
++      });
++      const updatedEmployeeId = links.employeeId ?? null;
++      const updatedVatRate = effectiveVatRate(
++        updatedEmployeeId,
++        vat_rate !== undefined ? vat_rate : existing.vat_rate,
++        existing.vat_rate
++      );
+       const vatAmount = updatedAmount * updatedVatRate;
+       const netAmount = updatedAmount + vatAmount;
+ 
++      if (updatedEmployeeId) assertEmployeeExists(updatedEmployeeId, db.employees);
++
+       const updatedRecord = {
+         ...existing,
++        expense_type: links.expenseType,
+         operation_number: operation_number !== undefined ? operation_number : existing.operation_number,
+         date: updatedDate,
+         amount: updatedAmount,
+         vat_rate: updatedVatRate,
+         vat_amount: parseFloat(vatAmount.toFixed(2)),
+         net_amount: parseFloat(netAmount.toFixed(2)),
+-        category_id: category_id !== undefined ? parseInt(category_id, 10) : existing.category_id,
+-        job_file_id: job_file_id !== undefined ? parseInt(job_file_id, 10) : existing.job_file_id,
+-        employee_id: employee_id !== undefined ? parseInt(employee_id, 10) : existing.employee_id,
+-        is_advance: is_advance !== undefined ? Boolean(is_advance) : existing.is_advance,
++        category_id: links.categoryId,
++        job_file_id: links.jobFileId,
++        employee_id: links.employeeId,
++        is_advance: links.isAdvance,
+         statement: statement !== undefined ? statement : existing.statement,
+       };
+ 
++      // حماية العهدة: التعديل لا يجعل التسويات أكبر من السلف المتبقي
++      const prevEmployeeId = getCustodyEmployeeId(existing);
++      const expensesAfter = Array.from(db.expenses.values()).map((e) => (e.id === id ? updatedRecord : e));
++      const incomesAll = Array.from(db.incomes.values());
++      if (prevEmployeeId) {
++        assertCustodyStillCovered({ employeeId: prevEmployeeId, expensesAfter, incomes: incomesAll });
++      }
++      if (updatedEmployeeId && updatedEmployeeId !== prevEmployeeId) {
++        assertCustodyStillCovered({ employeeId: updatedEmployeeId, expensesAfter, incomes: incomesAll });
++      }
++
+       db.expenses.set(id, updatedRecord);
+       db.commitTransaction();
+       return successResponse(res, updatedRecord, 'تم تعديل سند الصرف بنجاح');
+@@ -149,6 +240,19 @@ export class ExpenseController {
+ 
+       ClosingProtectionService.assertNotClosed(existing.date);
+ 
++      // حماية العهدة: حذف صرف لا يجعل التسويات أكبر من السلف المتبقي
++      const custodyEmployeeId = getCustodyEmployeeId(existing);
++      if (custodyEmployeeId) {
++        const expensesAfter = Array.from(db.expenses.values()).filter((e) => e.id !== id);
++        assertCustodyStillCovered({
++          employeeId: custodyEmployeeId,
++          expensesAfter,
++          incomes: Array.from(db.incomes.values()),
++        });
++        const totals = computeCustodyTotals(expensesAfter, Array.from(db.incomes.values()), custodyEmployeeId);
++        void totals;
++      }
++
+       db.expenses.delete(id);
+       db.commitTransaction();
+       return successResponse(res, { id }, 'تم حذف سند الصرف بنجاح');
+diff --git a/server/src/modules/incomes/incomeController.ts b/server/src/modules/incomes/incomeController.ts
+index 8fd1733..7470ce0 100644
+--- a/server/src/modules/incomes/incomeController.ts
++++ b/server/src/modules/incomes/incomeController.ts
+@@ -2,6 +2,13 @@ import { Request, Response } from 'express';
+ import { db } from '../../database/db';
+ import { successResponse, errorResponse } from '../../utils/response';
+ import { ClosingProtectionService } from '../../services/closingProtectionService';
++import {
++  assertEmployeeExists,
++  assertSettlementWithinBalance,
++  effectiveVatRate,
++  isAllowNegativeRequested,
++  resolveCustody,
++} from '../../utils/custody';
+ 
+ export class IncomeController {
+   public static async getAll(req: Request, res: Response) {
+@@ -20,7 +27,7 @@ export class IncomeController {
+     try {
+       db.beginTransaction();
+ 
+-      const { operation_number, date, amount, vat_rate, category_id, job_file_id, statement } = req.body;
++      const { operation_number, date, amount, vat_rate, category_id, job_file_id, employee_id, statement } = req.body;
+       if (!date || amount === undefined) {
+         db.rollbackTransaction();
+         return errorResponse(res, 'VALIDATION_ERROR', 400, 'برجاء تزويد المبلغ والتاريخ');
+@@ -33,7 +40,22 @@ export class IncomeController {
+         db.rollbackTransaction();
+         return errorResponse(res, 'VALIDATION_ERROR', 400, 'قيمة المبلغ يجب أن تكون رقماً موجباً أكبر من الصفر');
+       }
+-      const numVatRate = vat_rate !== undefined ? parseFloat(vat_rate) : 0.14;
++
++      // --- قواعد العهدة: تصفية مرتبطة بموظف ---
++      const custodyEmployeeId = resolveCustody(employee_id);
++      if (custodyEmployeeId) {
++        assertEmployeeExists(custodyEmployeeId, db.employees);
++        assertSettlementWithinBalance({
++          employeeId: custodyEmployeeId,
++          settlementAmount: numAmount,
++          expenses: Array.from(db.expenses.values()),
++          incomes: Array.from(db.incomes.values()),
++          allowNegative: isAllowNegativeRequested(req.body),
++        });
++      }
++
++      // حركات العهدة بلا ضريبة قيمة مضافة حتى لا يتشوه رصيد العهدة
++      const numVatRate = effectiveVatRate(custodyEmployeeId, vat_rate, 0.14);
+       const vatAmount = numAmount * numVatRate;
+       const netAmount = numAmount + vatAmount;
+ 
+@@ -47,6 +69,7 @@ export class IncomeController {
+         category_id: category_id ? parseInt(category_id, 10) : undefined,
+         user_id: req.user?.id,
+         job_file_id: job_file_id ? parseInt(job_file_id, 10) : undefined,
++        employee_id: custodyEmployeeId ?? undefined,
+         statement,
+       });
+ 
+@@ -71,7 +94,7 @@ export class IncomeController {
+ 
+       ClosingProtectionService.assertNotClosed(existing.date);
+ 
+-      const { date, amount, vat_rate, category_id, job_file_id, statement, operation_number } = req.body;
++      const { date, amount, vat_rate, category_id, job_file_id, employee_id, statement, operation_number } = req.body;
+       if (date) ClosingProtectionService.assertNotClosed(date);
+ 
+       const updatedDate = date || existing.date;
+@@ -84,7 +107,27 @@ export class IncomeController {
+         }
+         updatedAmount = numAmount;
+       }
+-      const updatedVatRate = vat_rate !== undefined ? parseFloat(vat_rate) : existing.vat_rate;
++
++      // العهدة الجديدة في التعديل: القادم صراحة له الأسبقية، وإلا يُحتفظ بالسابق
++      const updatedEmployeeId =
++        employee_id !== undefined ? resolveCustody(employee_id) : resolveCustody(existing.employee_id);
++      if (updatedEmployeeId) {
++        assertEmployeeExists(updatedEmployeeId, db.employees);
++        assertSettlementWithinBalance({
++          employeeId: updatedEmployeeId,
++          settlementAmount: updatedAmount,
++          expenses: Array.from(db.expenses.values()),
++          incomes: Array.from(db.incomes.values()),
++          excludeIncomeId: id,
++          allowNegative: isAllowNegativeRequested(req.body),
++        });
++      }
++
++      const updatedVatRate = effectiveVatRate(
++        updatedEmployeeId,
++        vat_rate !== undefined ? vat_rate : existing.vat_rate,
++        existing.vat_rate
++      );
+       const vatAmount = updatedAmount * updatedVatRate;
+       const netAmount = updatedAmount + vatAmount;
+ 
+@@ -98,6 +141,7 @@ export class IncomeController {
+         net_amount: parseFloat(netAmount.toFixed(2)),
+         category_id: category_id !== undefined ? parseInt(category_id, 10) : existing.category_id,
+         job_file_id: job_file_id !== undefined ? parseInt(job_file_id, 10) : existing.job_file_id,
++        employee_id: updatedEmployeeId ?? undefined,
+         statement: statement !== undefined ? statement : existing.statement,
+       };
+ 
+diff --git a/server/src/modules/settings/settingsController.ts b/server/src/modules/settings/settingsController.ts
+index 685785c..1091a58 100644
+--- a/server/src/modules/settings/settingsController.ts
++++ b/server/src/modules/settings/settingsController.ts
+@@ -1,12 +1,24 @@
+ import { Request, Response } from 'express';
++import { AuthenticatedRequest } from '../../middleware/authMiddleware';
+ import { db } from '../../database/db';
+ import { successResponse, errorResponse } from '../../utils/response';
+ 
++// مفاتيح عامة فقط تُقرأ بلا مصادقة (اسم/لوجو) — الباقي داخلي
++const PUBLIC_SETTING_KEYS = new Set(['company_profile', 'company_info']);
++
+ export class SettingsController {
+-  public static async getSettings(req: Request, res: Response) {
++  public static async getSettings(req: AuthenticatedRequest, res: Response) {
+     const list = Array.from(db.settings.values());
+     const result: Record<string, any> = {};
++    const isAuthed = !!req.user;
+     for (const item of list) {
++      if (!isAuthed && !PUBLIC_SETTING_KEYS.has(item.key)) continue;
++      if (!isAuthed && item.key === 'company_profile') {
++        // نسخة عامة مصغرة: اسم+لوجو فقط، بلا رقم ضريبي
++        const v: any = item.value || {};
++        result[item.key] = { companyName: v.companyName || '', logoPath: v.logoPath || '' };
++        continue;
++      }
+       result[item.key] = item.value;
+     }
+     return successResponse(res, result);
+diff --git a/server/src/modules/users/userController.ts b/server/src/modules/users/userController.ts
+index 6b2acdf..55327bc 100644
+--- a/server/src/modules/users/userController.ts
++++ b/server/src/modules/users/userController.ts
+@@ -2,13 +2,19 @@ import { Request, Response } from 'express';
+ import { db } from '../../database/db';
+ import { generateSalt, hashPasswordWithSalt } from '../../utils/crypto';
+ import { successResponse, errorResponse } from '../../utils/response';
++import { normalizePermissions, PERMISSIONS } from '../../utils/permissions';
+ 
+ export class UserController {
++  public static async getPermissionsCatalog(req: Request, res: Response) {
++    return successResponse(res, PERMISSIONS);
++  }
++
+   public static async getAll(req: Request, res: Response) {
+     const users = Array.from(db.users.values()).map((u) => ({
+       id: u.id,
+       username: u.username,
+       role: u.role,
++      permissions: u.permissions || [],
+       active: u.active,
+       created_at: u.created_at,
+     }));
+@@ -23,6 +29,7 @@ export class UserController {
+       id: user.id,
+       username: user.username,
+       role: user.role,
++      permissions: user.permissions || [],
+       active: user.active,
+       created_at: user.created_at,
+     });
+@@ -32,7 +39,7 @@ export class UserController {
+ 
+   public static async create(req: Request, res: Response) {
+     try {
+-      const { username, password, role } = req.body;
++      const { username, password, role, permissions } = req.body;
+       if (!username || !password || !role) {
+         return errorResponse(res, 'VALIDATION_ERROR', 400, 'برجاء تقديم جميع البيانات المطلوبة');
+       }
+@@ -50,12 +57,14 @@ export class UserController {
+         password_hash,
+         salt,
+         role: normalizedRole as any,
++        // القائمة لو مبعوتة تتحترم (بما فيها الفارغة)، ولو مش مبعوتة خالص db.createUser يحط افتراضيات الدور
++        permissions: permissions !== undefined ? normalizePermissions(permissions, normalizedRole) : (undefined as any),
+         active: true,
+       });
+ 
+       return successResponse(
+         res,
+-        { id: user.id, username: user.username, role: user.role, active: user.active },
++        { id: user.id, username: user.username, role: user.role, permissions: user.permissions, active: user.active },
+         'تم إضافة المستخدم بنجاح',
+         201
+       );
+@@ -67,7 +76,7 @@ export class UserController {
+   public static async update(req: Request, res: Response) {
+     try {
+       const id = parseInt(req.params.id, 10);
+-      const { username, password, role, active } = req.body;
++      const { username, password, role, active, permissions } = req.body;
+ 
+       const updateData: any = {};
+       if (username !== undefined) updateData.username = username;
+@@ -79,6 +88,7 @@ export class UserController {
+         updateData.role = normalizedRole as any;
+       }
+       if (active !== undefined) updateData.active = active;
++      if (permissions !== undefined) updateData.permissions = normalizePermissions(permissions, role);
+ 
+       if (password) {
+         const salt = generateSalt();
+@@ -91,6 +101,7 @@ export class UserController {
+         id: user.id,
+         username: user.username,
+         role: user.role,
++        permissions: user.permissions,
+         active: user.active,
+       });
+     } catch (error: any) {
+diff --git a/server/src/routes/index.ts b/server/src/routes/index.ts
+index 5f910d9..2830000 100644
+--- a/server/src/routes/index.ts
++++ b/server/src/routes/index.ts
+@@ -1,4 +1,6 @@
+ import { Router } from 'express';
++import fs from 'fs';
++import path from 'path';
+ import { AuthController } from '../modules/auth/authController';
+ import { UserController } from '../modules/users/userController';
+ import { IncomeController } from '../modules/incomes/incomeController';
+@@ -7,6 +9,8 @@ import { CategoryController } from '../modules/categories/categoryController';
+ import { CityAuthorityController } from '../modules/cityAuthorities/cityAuthorityController';
+ import { AreaController } from '../modules/areas/areaController';
+ import { LandParcelController } from '../modules/landParcels/landParcelController';
++import { LandParcelDocumentController } from '../modules/landParcels/landParcelDocumentController';
++import multer from 'multer';
+ import { ClientController } from '../modules/clients/clientController';
+ import { JobFileController } from '../modules/jobFiles/jobFileController';
+ import { EmployeeController } from '../modules/employees/employeeController';
+@@ -16,12 +20,22 @@ import { BackupController } from '../modules/backup/backupController';
+ 
+ import { authMiddleware, optionalAuthMiddleware } from '../middleware/authMiddleware';
+ import { roleMiddleware } from '../middleware/roleMiddleware';
++import { permissionMiddleware } from '../middleware/permissionMiddleware';
+ import { auditMiddleware } from '../middleware/auditMiddleware';
+ 
+ const router = Router();
++// مجلد مؤقت لرفع الملفات — يُنشأ عند الحاجة قبل الكتابة (multer لا ينشئه تلقائياً)
++const tempUploadDir = path.join(process.cwd(), 'uploads', 'temp');
++fs.mkdirSync(tempUploadDir, { recursive: true });
++const upload = multer({
++  storage: multer.diskStorage({ destination: tempUploadDir }),
++  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB كحد أقصى للملف
++});
+ 
+ // --- Auth Routes ---
++router.get('/permissions', authMiddleware, UserController.getPermissionsCatalog);
+ router.post('/auth/login', AuthController.login);
++router.post('/auth/change-password', authMiddleware, AuthController.changePassword);
+ router.get('/auth/me', authMiddleware, AuthController.me);
+ 
+ // --- Users Routes (ADMIN only) ---
+@@ -32,70 +46,75 @@ router.put('/users/:id', authMiddleware, roleMiddleware(['ADMIN']), auditMiddlew
+ router.delete('/users/:id', authMiddleware, roleMiddleware(['ADMIN']), auditMiddleware('DELETE_USER', 'users'), UserController.delete);
+ 
+ // --- Incomes Routes ---
+-router.get('/incomes', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), IncomeController.getAll);
+-router.get('/incomes/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), IncomeController.getById);
+-router.post('/incomes', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('CREATE_INCOME', 'incomes'), IncomeController.create);
+-router.put('/incomes/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('UPDATE_INCOME', 'incomes'), IncomeController.update);
+-router.delete('/incomes/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('DELETE_INCOME', 'incomes'), IncomeController.delete);
++router.get('/incomes', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('incomes.view'), IncomeController.getAll);
++router.get('/incomes/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('incomes.view'), IncomeController.getById);
++router.post('/incomes', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('incomes.create'), auditMiddleware('CREATE_INCOME', 'incomes'), IncomeController.create);
++router.put('/incomes/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('incomes.update'), auditMiddleware('UPDATE_INCOME', 'incomes'), IncomeController.update);
++router.delete('/incomes/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('incomes.delete'), auditMiddleware('DELETE_INCOME', 'incomes'), IncomeController.delete);
+ 
+ // --- Expenses Routes ---
+-router.get('/expenses', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), ExpenseController.getAll);
+-router.get('/expenses/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), ExpenseController.getById);
+-router.post('/expenses', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('CREATE_EXPENSE', 'expenses'), ExpenseController.create);
+-router.put('/expenses/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('UPDATE_EXPENSE', 'expenses'), ExpenseController.update);
+-router.delete('/expenses/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('DELETE_EXPENSE', 'expenses'), ExpenseController.delete);
++router.get('/expenses', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('expenses.view'), ExpenseController.getAll);
++router.get('/expenses/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('expenses.view'), ExpenseController.getById);
++router.post('/expenses', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('expenses.create'), auditMiddleware('CREATE_EXPENSE', 'expenses'), ExpenseController.create);
++router.put('/expenses/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('expenses.update'), auditMiddleware('UPDATE_EXPENSE', 'expenses'), ExpenseController.update);
++router.delete('/expenses/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('expenses.delete'), auditMiddleware('DELETE_EXPENSE', 'expenses'), ExpenseController.delete);
+ 
+ // --- Categories Routes ---
+-router.get('/categories', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), CategoryController.getAll);
+-router.post('/categories', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('CREATE_CATEGORY', 'categories'), CategoryController.create);
+-router.put('/categories/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('UPDATE_CATEGORY', 'categories'), CategoryController.update);
+-router.delete('/categories/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('DELETE_CATEGORY', 'categories'), CategoryController.delete);
++router.get('/categories', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('categories.view'), CategoryController.getAll);
++router.post('/categories', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('categories.create'), auditMiddleware('CREATE_CATEGORY', 'categories'), CategoryController.create);
++router.put('/categories/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('categories.update'), auditMiddleware('UPDATE_CATEGORY', 'categories'), CategoryController.update);
++router.delete('/categories/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('categories.delete'), auditMiddleware('DELETE_CATEGORY', 'categories'), CategoryController.delete);
+ 
+ // --- City Authorities Routes ---
+-router.get('/city-authorities', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), CityAuthorityController.getAll);
+-router.post('/city-authorities', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('CREATE_CITY_AUTHORITY', 'city_authorities'), CityAuthorityController.create);
+-router.put('/city-authorities/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('UPDATE_CITY_AUTHORITY', 'city_authorities'), CityAuthorityController.update);
+-router.delete('/city-authorities/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('DELETE_CITY_AUTHORITY', 'city_authorities'), CityAuthorityController.delete);
++router.get('/city-authorities', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('cityAuthorities.view'), CityAuthorityController.getAll);
++router.post('/city-authorities', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('cityAuthorities.create'), auditMiddleware('CREATE_CITY_AUTHORITY', 'city_authorities'), CityAuthorityController.create);
++router.put('/city-authorities/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('cityAuthorities.update'), auditMiddleware('UPDATE_CITY_AUTHORITY', 'city_authorities'), CityAuthorityController.update);
++router.delete('/city-authorities/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('cityAuthorities.delete'), auditMiddleware('DELETE_CITY_AUTHORITY', 'city_authorities'), CityAuthorityController.delete);
+ 
+ // --- Areas Routes ---
+-router.get('/areas', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), AreaController.getAll);
+-router.post('/areas', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('CREATE_AREA', 'areas'), AreaController.create);
+-router.put('/areas/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('UPDATE_AREA', 'areas'), AreaController.update);
+-router.delete('/areas/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('DELETE_AREA', 'areas'), AreaController.delete);
++router.get('/areas', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('areas.view'), AreaController.getAll);
++router.post('/areas', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('areas.create'), auditMiddleware('CREATE_AREA', 'areas'), AreaController.create);
++router.put('/areas/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('areas.update'), auditMiddleware('UPDATE_AREA', 'areas'), AreaController.update);
++router.delete('/areas/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('areas.delete'), auditMiddleware('DELETE_AREA', 'areas'), AreaController.delete);
+ 
+ // --- Land Parcels Routes ---
+-router.get('/land-parcels', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), LandParcelController.getAll);
+-router.post('/land-parcels', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('CREATE_LAND_PARCEL', 'land_parcels'), LandParcelController.create);
+-router.put('/land-parcels/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('UPDATE_LAND_PARCEL', 'land_parcels'), LandParcelController.update);
+-router.delete('/land-parcels/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('DELETE_LAND_PARCEL', 'land_parcels'), LandParcelController.delete);
++router.get('/land-parcels/:id/documents', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('landParcels.documents.view'), LandParcelDocumentController.getDocuments);
++router.get('/land-parcels/:id/documents/download', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('landParcels.documents.view'), LandParcelDocumentController.downloadDocument);
++router.post('/land-parcels/:id/documents', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('landParcels.documents.upload'), upload.single('file'), auditMiddleware('UPLOAD_LAND_PARCEL_DOCUMENT', 'land_parcels'), LandParcelDocumentController.uploadDocument);
++router.delete('/land-parcels/:id/documents', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('landParcels.documents.delete'), auditMiddleware('DELETE_LAND_PARCEL_DOCUMENT', 'land_parcels'), LandParcelDocumentController.deleteDocument);
++router.get('/land-parcels', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('landParcels.view'), LandParcelController.getAll);
++router.post('/land-parcels', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('landParcels.create'), auditMiddleware('CREATE_LAND_PARCEL', 'land_parcels'), LandParcelController.create);
++router.put('/land-parcels/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('landParcels.update'), auditMiddleware('UPDATE_LAND_PARCEL', 'land_parcels'), LandParcelController.update);
++router.delete('/land-parcels/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('landParcels.delete'), auditMiddleware('DELETE_LAND_PARCEL', 'land_parcels'), LandParcelController.delete);
+ 
+ // --- Clients Routes ---
+-router.get('/clients', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), ClientController.getAll);
+-router.post('/clients', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('CREATE_CLIENT', 'clients'), ClientController.create);
+-router.put('/clients/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('UPDATE_CLIENT', 'clients'), ClientController.update);
+-router.delete('/clients/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('DELETE_CLIENT', 'clients'), ClientController.delete);
++router.get('/clients', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('clients.view'), ClientController.getAll);
++router.post('/clients', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('clients.create'), auditMiddleware('CREATE_CLIENT', 'clients'), ClientController.create);
++router.put('/clients/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('clients.update'), auditMiddleware('UPDATE_CLIENT', 'clients'), ClientController.update);
++router.delete('/clients/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('clients.delete'), auditMiddleware('DELETE_CLIENT', 'clients'), ClientController.delete);
+ 
+ // --- Job Files Routes ---
+-router.get('/job-files', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), JobFileController.getAll);
+-router.post('/job-files', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('CREATE_JOB_FILE', 'job_files'), JobFileController.create);
+-router.put('/job-files/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('UPDATE_JOB_FILE', 'job_files'), JobFileController.update);
+-router.delete('/job-files/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), auditMiddleware('DELETE_JOB_FILE', 'job_files'), JobFileController.delete);
++router.get('/job-files', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('jobFiles.view'), JobFileController.getAll);
++router.post('/job-files', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('jobFiles.create'), auditMiddleware('CREATE_JOB_FILE', 'job_files'), JobFileController.create);
++router.put('/job-files/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('jobFiles.update'), auditMiddleware('UPDATE_JOB_FILE', 'job_files'), JobFileController.update);
++router.delete('/job-files/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER']), permissionMiddleware('jobFiles.delete'), auditMiddleware('DELETE_JOB_FILE', 'job_files'), JobFileController.delete);
+ 
+ // --- Employees Routes ---
+-router.get('/employees', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), EmployeeController.getAll);
+-router.post('/employees', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), auditMiddleware('CREATE_EMPLOYEE', 'employees'), EmployeeController.create);
+-router.put('/employees/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), auditMiddleware('UPDATE_EMPLOYEE', 'employees'), EmployeeController.update);
+-router.delete('/employees/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), auditMiddleware('DELETE_EMPLOYEE', 'employees'), EmployeeController.delete);
++router.get('/employees', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('employees.view'), EmployeeController.getAll);
++router.get('/employees/:id/custody-statement', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER']), permissionMiddleware('employees.view'), EmployeeController.getCustodyStatement);
++router.post('/employees', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), permissionMiddleware('employees.create'), auditMiddleware('CREATE_EMPLOYEE', 'employees'), EmployeeController.create);
++router.put('/employees/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), permissionMiddleware('employees.update'), auditMiddleware('UPDATE_EMPLOYEE', 'employees'), EmployeeController.update);
++router.delete('/employees/:id', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), permissionMiddleware('employees.delete'), auditMiddleware('DELETE_EMPLOYEE', 'employees'), EmployeeController.delete);
+ 
+ // --- Audit Logs Routes (ADMIN, ACCOUNTANT) ---
+-router.get('/audit-logs', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), AuditLogController.getAll);
++router.get('/audit-logs', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), permissionMiddleware('activity.view'), AuditLogController.getAll);
+ 
+ // --- Settings Routes ---
+ router.get('/settings', optionalAuthMiddleware, SettingsController.getSettings);
+-router.put('/settings', authMiddleware, roleMiddleware(['ADMIN']), auditMiddleware('UPDATE_SETTINGS', 'settings'), SettingsController.updateSettings);
++router.put('/settings', authMiddleware, roleMiddleware(['ADMIN']), permissionMiddleware('settings.update'), auditMiddleware('UPDATE_SETTINGS', 'settings'), SettingsController.updateSettings);
+ 
+ // --- Backup & Restore Routes (Comprehensive full backup of all system and financial data) ---
+-router.get('/backup', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), BackupController.getBackup);
+-router.post('/backup/restore', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), auditMiddleware('RESTORE_BACKUP', 'system'), BackupController.restoreBackup);
++router.get('/backup', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), permissionMiddleware('backup.view'), BackupController.getBackup);
++router.post('/backup/restore', authMiddleware, roleMiddleware(['ADMIN', 'ACCOUNTANT']), permissionMiddleware('backup.restore'), auditMiddleware('RESTORE_BACKUP', 'system'), BackupController.restoreBackup);
+ 
+ export default router;
+diff --git a/server/src/utils/jwt.ts b/server/src/utils/jwt.ts
+index 143fbd3..4b09785 100644
+--- a/server/src/utils/jwt.ts
++++ b/server/src/utils/jwt.ts
+@@ -5,6 +5,9 @@ export interface TokenPayload {
+   id: number;
+   username: string;
+   role: 'ADMIN' | 'ACCOUNTANT' | 'TREASURER' | 'VIEWER';
++  permissions?: string[];
++  // يجب تغيير كلمة المرور (كلمة أولية) — يُمرَّر لشاشة الدخول لفرض التغيير
++  must_change_password?: boolean;
+   iat?: number;
+   exp?: number;
+ }
+diff --git a/server/tests/backend.test.ts b/server/tests/backend.test.ts
+index ad037c6..b4cf9cb 100644
+--- a/server/tests/backend.test.ts
++++ b/server/tests/backend.test.ts
+@@ -38,6 +38,7 @@ async function runBackendTests() {
+       password_hash: hash,
+       salt,
+       role: 'ACCOUNTANT',
++      permissions: ['incomes.view', 'incomes.create'],
+       active: true,
+     });
+     assert(accountant.id > 0 && accountant.username === 'accountant1', 'Create Accountant User');
+@@ -53,6 +54,7 @@ async function runBackendTests() {
+       password_hash: hashPasswordWithSalt('pass', salt),
+       salt,
+       role: 'ACCOUNTANT',
++      permissions: [],
+       active: true,
+     });
+   } catch (e) {

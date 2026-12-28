@@ -225,4 +225,3 @@ export const FinancialClosingUI = {
   }
 };
 
-console.log('[FinancialClosingUI] تم تحميل وحدة واجهة الإقفال المالي بنجاح.');

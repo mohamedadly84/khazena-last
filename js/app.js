@@ -49,7 +49,6 @@ import { SmartSearchUI } from './smartSearchUI.js';
 import { NumberingService } from './numberingService.js';
 import { EmployeeService } from './employeeService.js';
 import { EmployeeUI } from './employeeUI.js';
-import { CompanyService } from './companyService.js';
 import { UIManager } from './ui.js';
 
 class TreasuryApp {

@@ -113,4 +113,3 @@ export const DashboardManager = {
   }
 };
 
-console.log('[DashboardManager] تم تحميل وحدة لوحة التحكم (Dashboard) بنجاح.');

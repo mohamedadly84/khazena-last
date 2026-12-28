@@ -80,9 +80,9 @@ export const OnlineUsersUI = {
       tr.innerHTML = `
         <td style="font-weight: 700;">${index + 1}</td>
         <td>
-          <div style="font-weight: 700; color: var(--color-primary);">${this.escapeHtml(userSession.username)}</div>
+          <div style="font-weight: 700; color: var(--color-primary);">${Utils.escapeHtml(userSession.username)}</div>
         </td>
-        <td>${this.escapeHtml(userSession.fullName || '—')}</td>
+        <td>${Utils.escapeHtml(userSession.fullName || '—')}</td>
         <td>${roleBadge}</td>
         <td style="font-size: var(--font-size-xs); color: var(--text-muted);">${formattedLogin}</td>
         <td style="font-size: var(--font-size-xs); color: var(--text-muted);">${formattedLastAct}</td>
@@ -111,7 +111,7 @@ export const OnlineUsersUI = {
       case 'VIEWER':
         return '<span class="role-badge role-viewer">👁️ مشاهد</span>';
       default:
-        return `<span class="role-badge">${this.escapeHtml(role)}</span>`;
+        return `<span class="role-badge">${Utils.escapeHtml(role)}</span>`;
     }
   },
 
@@ -120,13 +120,4 @@ export const OnlineUsersUI = {
    * @param {string} str 
    * @returns {string}
    */
-  escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
 };

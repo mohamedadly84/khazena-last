@@ -49,21 +49,8 @@ export const BusinessEngine = {
     return BalanceEngine.calculateBalance(...args);
   },
 
-  calculateNetProfit(...args) {
-    return BalanceEngine.calculateNetProfit(...args);
-  },
-
   calculateRunningBalance(...args) {
     return BalanceEngine.calculateRunningBalance(...args);
-  },
-
-  calculateProjectSummary(...args) {
-    return BalanceEngine.calculateProjectSummary(...args);
-  },
-
-  // --- VATEngine Delegations ---
-  calculateVAT(...args) {
-    return VATEngine.calculateVAT(...args);
   },
 
   // --- AdvanceEngine Delegations ---
@@ -100,4 +87,3 @@ export const BusinessEngine = {
   }
 };
 
-console.log('[BusinessEngine Facade] تم تحميل طبقة الأعمال المجزأة (Modular Business Engine v1.1.0) بنجاح.');

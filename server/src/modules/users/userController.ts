@@ -1,17 +1,28 @@
 import { Request, Response } from 'express';
 import { db } from '../../database/db';
 import { generateSalt, hashPasswordWithSalt } from '../../utils/crypto';
-import { successResponse, errorResponse } from '../../utils/response';
+import { successResponse, errorResponse, errorMessage } from '../../utils/response';
+import { normalizePermissions, PERMISSIONS } from '../../utils/permissions';
+import { UserRecord } from '../../database/schema';
+
+function publicUser(u: { id: number; username: string; role: string; permissions?: string[]; active: boolean; created_at: string }) {
+  return {
+    id: u.id,
+    username: u.username,
+    role: u.role,
+    permissions: u.permissions || [],
+    active: u.active,
+    created_at: u.created_at,
+  };
+}
 
 export class UserController {
+  public static async getPermissionsCatalog(req: Request, res: Response) {
+    return successResponse(res, PERMISSIONS);
+  }
+
   public static async getAll(req: Request, res: Response) {
-    const users = Array.from(db.users.values()).map((u) => ({
-      id: u.id,
-      username: u.username,
-      role: u.role,
-      active: u.active,
-      created_at: u.created_at,
-    }));
+    const users = Array.from(db.users.values()).map(publicUser);
     return successResponse(res, users);
   }
 
@@ -19,20 +30,14 @@ export class UserController {
     const id = parseInt(req.params.id, 10);
     const user = db.getUserById(id);
     if (!user) return errorResponse(res, 'NOT_FOUND', 404, 'المستخدم غير موجود');
-    return successResponse(res, {
-      id: user.id,
-      username: user.username,
-      role: user.role,
-      active: user.active,
-      created_at: user.created_at,
-    });
+    return successResponse(res, publicUser(user));
   }
 
   private static readonly ALLOWED_ROLES = ['ADMIN', 'ACCOUNTANT', 'TREASURER', 'VIEWER'];
 
   public static async create(req: Request, res: Response) {
     try {
-      const { username, password, role } = req.body;
+      const { username, password, role, permissions } = req.body;
       if (!username || !password || !role) {
         return errorResponse(res, 'VALIDATION_ERROR', 400, 'برجاء تقديم جميع البيانات المطلوبة');
       }
@@ -49,25 +54,27 @@ export class UserController {
         username,
         password_hash,
         salt,
-        role: normalizedRole as any,
+        role: normalizedRole as UserRecord['role'],
+        // القائمة لو مبعوتة تتحترم (بما فيها الفارغة)، ولو مش مبعوتة خالص db.createUser يحط افتراضيات الدور
+        permissions: permissions !== undefined ? normalizePermissions(permissions, normalizedRole) : (undefined as unknown as string[]),
         active: true,
       });
 
       return successResponse(
         res,
-        { id: user.id, username: user.username, role: user.role, active: user.active },
+        { id: user.id, username: user.username, role: user.role, permissions: user.permissions, active: user.active },
         'تم إضافة المستخدم بنجاح',
         201
       );
-    } catch (error: any) {
-      return errorResponse(res, 'CREATE_USER_FAILED', 400, error.message);
+    } catch (error: unknown) {
+      return errorResponse(res, 'CREATE_USER_FAILED', 400, errorMessage(error));
     }
   }
 
   public static async update(req: Request, res: Response) {
     try {
       const id = parseInt(req.params.id, 10);
-      const { username, password, role, active } = req.body;
+      const { username, password, role, active, permissions } = req.body;
 
       const updateData: any = {};
       if (username !== undefined) updateData.username = username;
@@ -79,6 +86,7 @@ export class UserController {
         updateData.role = normalizedRole as any;
       }
       if (active !== undefined) updateData.active = active;
+      if (permissions !== undefined) updateData.permissions = normalizePermissions(permissions, role);
 
       if (password) {
         const salt = generateSalt();
@@ -91,10 +99,11 @@ export class UserController {
         id: user.id,
         username: user.username,
         role: user.role,
+        permissions: user.permissions,
         active: user.active,
       });
-    } catch (error: any) {
-      return errorResponse(res, 'UPDATE_USER_FAILED', 400, error.message);
+    } catch (error: unknown) {
+      return errorResponse(res, 'UPDATE_USER_FAILED', 400, errorMessage(error));
     }
   }
 

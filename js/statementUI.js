@@ -23,6 +23,7 @@
  */
 
 import { StatementService } from './statementService.js';
+import { Utils } from './utils.js';
 import { MESSAGES } from './messages.js';
 import { UIManager } from './ui.js';
 
@@ -81,7 +82,7 @@ export const StatementUI = {
       let html = '<option value="all">جميع التصنيفات</option>';
       categories.forEach(cat => {
         const typeBadge = type === 'all' ? (cat.type === 'income' ? ' [إيراد]' : ' [مصروف]') : '';
-        html += `<option value="${cat.id}">${this.escapeHtml(cat.name)}${typeBadge}</option>`;
+        html += `<option value="${cat.id}">${Utils.escapeHtml(cat.name)}${typeBadge}</option>`;
       });
 
       categorySelect.innerHTML = html;
@@ -168,15 +169,15 @@ export const StatementUI = {
         const balanceClass = item.runningBalance > 0 ? 'text-success' : (item.runningBalance < 0 ? 'text-danger' : '');
         const balanceSign = item.runningBalance < 0 ? ' -' : '';
 
-        const notesText = item.notes ? this.escapeHtml(item.notes) : '<span class="text-muted">-</span>';
+        const notesText = item.notes ? Utils.escapeHtml(item.notes) : '<span class="text-muted">-</span>';
 
         return `
           <tr>
             <td><strong>${formattedDate}</strong></td>
-            <td><code class="code-op-number">${this.escapeHtml(item.operationNumber)}</code></td>
+            <td><code class="code-op-number">${Utils.escapeHtml(item.operationNumber)}</code></td>
             <td><span class="badge-op-type ${typeBadgeClass}">${item.typeLabel}</span></td>
-            <td>${this.escapeHtml(item.categoryName)}</td>
-            <td>${this.escapeHtml(item.description)}</td>
+            <td>${Utils.escapeHtml(item.categoryName)}</td>
+            <td>${Utils.escapeHtml(item.description)}</td>
             <td class="amount-income">${incomeFormatted}</td>
             <td class="amount-expense">${expenseFormatted}</td>
             <td class="${balanceClass}"><strong>${balanceSign}${runningBalanceFormatted} ج.م</strong></td>
@@ -195,13 +196,13 @@ export const StatementUI = {
         alertBox.textContent = error.message || MESSAGES.SYSTEM_ERROR;
         alertBox.style.display = 'block';
       } else {
-        this.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
+        UIManager.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
       }
 
       tableBody.innerHTML = `
         <tr>
           <td colspan="9" class="text-center text-danger p-4">
-            ${this.escapeHtml(error.message || MESSAGES.SYSTEM_ERROR)}
+            ${Utils.escapeHtml(error.message || MESSAGES.SYSTEM_ERROR)}
           </td>
         </tr>
       `;
@@ -299,28 +300,11 @@ export const StatementUI = {
    * @param {string} str 
    * @returns {string}
    */
-  escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  },
 
   /**
    * عرض الرسائل والتنبيهات
    * @param {string} message 
    * @param {string} type 
    */
-  showToast(message, type = 'info') {
-    if (UIManager && typeof UIManager.showToast === 'function') {
-      UIManager.showToast(message, type);
-    } else {
-      alert(message);
-    }
-  }
 };
 
-console.log('[StatementUI] تم تحميل ملف واجهة المستخدم المستقلة لكشف الحساب بنجاح.');

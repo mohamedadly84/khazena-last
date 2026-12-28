@@ -20,6 +20,7 @@
  */
 
 import { MESSAGES } from './messages.js';
+import { Utils } from './utils.js';
 import { AuthService } from './auth.js';
 import { StorageManager } from './storage.js';
 import { DashboardManager } from './dashboard.js';
@@ -558,23 +559,7 @@ export const UIManager = {
    * @param {string} type - نوع الإشعار
    */
   showToast(message, type = 'info') {
-    const toast = document.getElementById('toast-notification');
-    const toastMsg = document.getElementById('toast-message');
-    const toastIcon = document.getElementById('toast-icon');
-
-    if (toast && toastMsg) {
-      toastMsg.textContent = message;
-      if (toastIcon) {
-        toastIcon.textContent = type === 'success' ? '✓' : 'ℹ️';
-      }
-      
-      toast.classList.add('show');
-      
-      if (this.toastTimer) clearTimeout(this.toastTimer);
-      this.toastTimer = setTimeout(() => {
-        toast.classList.remove('show');
-      }, 3500);
-    }
+    Utils.showToast(message, type);
   },
 
   /**
@@ -691,4 +676,3 @@ export const UIManager = {
   }
 };
 
-console.log('[UI] تم تحميل وحدة الواجهة المحدثة للمرحلة الثالثة بنجاح.');

@@ -3,6 +3,10 @@ import { AuthenticatedRequest } from './authMiddleware';
 import { errorResponse } from '../utils/response';
 import { UserRole } from '../database/schema';
 
+/**
+ * بوابة الدور: المدير يمر دائماً، وغيره يحتاج دوره ضمن المسموح.
+ * ملحوظة: الصلاحيات التفصيلية (permissionMiddleware) تأتي بعدها لضبط أدق.
+ */
 export function roleMiddleware(allowedRoles: UserRole[]) {
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) {

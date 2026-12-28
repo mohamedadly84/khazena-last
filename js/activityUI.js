@@ -100,16 +100,16 @@ export const ActivityUI = {
       tr.innerHTML = `
         <td style="font-weight: 700;">${index + 1}</td>
         <td>
-          <div style="font-weight: 700; color: var(--color-primary);">${this.escapeHtml(log.username || '—')}</div>
-          <div style="font-size: var(--font-size-xs); color: var(--text-muted);">${this.escapeHtml(log.fullName || '')}</div>
+          <div style="font-weight: 700; color: var(--color-primary);">${Utils.escapeHtml(log.username || '—')}</div>
+          <div style="font-size: var(--font-size-xs); color: var(--text-muted);">${Utils.escapeHtml(log.fullName || '')}</div>
         </td>
         <td>${roleBadge}</td>
         <td style="font-size: var(--font-size-xs); color: var(--text-muted);">${formattedDateTime}</td>
         <td>${typeBadge}</td>
-        <td style="font-weight: 600;">${this.escapeHtml(log.screen || '—')}</td>
-        <td style="font-weight: 700; color: var(--text-main);">${this.escapeHtml(log.actionTitle || log.actionType)}</td>
-        <td style="font-size: var(--font-size-xs); color: var(--text-muted); max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${this.escapeHtml(log.details || '')}">
-          ${this.escapeHtml(log.details || '—')}
+        <td style="font-weight: 600;">${Utils.escapeHtml(log.screen || '—')}</td>
+        <td style="font-weight: 700; color: var(--text-main);">${Utils.escapeHtml(log.actionTitle || log.actionType)}</td>
+        <td style="font-size: var(--font-size-xs); color: var(--text-muted); max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${Utils.escapeHtml(log.details || '')}">
+          ${Utils.escapeHtml(log.details || '—')}
         </td>
         <td>${statusBadge}</td>
       `;
@@ -132,7 +132,7 @@ export const ActivityUI = {
     else if (type === 'Delete' || type === 'حذف') colorStyle = 'background-color: #fee2e2; color: #b91c1c;';
     else if (type === 'Print' || type === 'Export PDF' || type === 'Export Excel') colorStyle = 'background-color: #e0e7ff; color: #4338ca;';
 
-    return `<span class="status-badge" style="${colorStyle} border: 1px solid rgba(0,0,0,0.1);">${this.escapeHtml(type || 'عام')}</span>`;
+    return `<span class="status-badge" style="${colorStyle} border: 1px solid rgba(0,0,0,0.1);">${Utils.escapeHtml(type || 'عام')}</span>`;
   },
 
   /**
@@ -152,7 +152,7 @@ export const ActivityUI = {
       case 'VIEWER':
         return '<span class="role-badge role-viewer">👁️ مشاهد</span>';
       default:
-        return `<span class="role-badge">${this.escapeHtml(role)}</span>`;
+        return `<span class="role-badge">${Utils.escapeHtml(role)}</span>`;
     }
   },
 
@@ -161,13 +161,4 @@ export const ActivityUI = {
    * @param {string} str 
    * @returns {string}
    */
-  escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
 };

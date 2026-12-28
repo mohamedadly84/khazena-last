@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { db } from '../../database/db';
-import { successResponse, errorResponse } from '../../utils/response';
+import { successResponse, errorResponse, errorMessage } from '../../utils/response';
 
 export class LandParcelController {
   public static async getAll(req: Request, res: Response) {
@@ -20,8 +20,8 @@ export class LandParcelController {
         notes,
       });
       return successResponse(res, record, 'تم إضافة قطعة الأرض بنجاح', 201);
-    } catch (error: any) {
-      return errorResponse(res, 'CREATE_FAILED', 400, error.message);
+    } catch (error: unknown) {
+      return errorResponse(res, 'CREATE_FAILED', 400, errorMessage(error));
     }
   }
 

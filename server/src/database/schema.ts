@@ -6,7 +6,10 @@ export interface UserRecord {
   password_hash: string;
   salt: string;
   role: UserRole;
+  permissions: string[];
   active: boolean;
+  // إجبار تغيير كلمة المرور عند أول دخول (كلمة أولية مولّدة)
+  must_change_password?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -88,6 +91,8 @@ export interface IncomeRecord {
   category_id?: number;
   user_id?: number;
   job_file_id?: number;
+  // تصفية عهدة: الموظف المستلم — وجوده يجعل الحركة تسوية عهدة (انظر utils/custody.ts)
+  employee_id?: number;
   statement?: string;
   created_at: string;
 }
@@ -95,6 +100,8 @@ export interface IncomeRecord {
 export interface ExpenseRecord {
   id: number;
   operation_number?: string;
+  // نوع واحد فقط: general | job | custody. القيم القديمة تُشتق عند القراءة/التحديث.
+  expense_type?: 'general' | 'job' | 'custody';
   date: string;
   amount: number;
   vat_rate: number;

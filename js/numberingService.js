@@ -59,34 +59,9 @@ export const NumberingService = {
           paymentPrefix: setting.value.paymentPrefix || this.DEFAULT_PREFIXES.paymentPrefix
         };
       }
-    } catch (e) {}
+    } catch (e) { console.warn('[NumberingService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
 
     return { ...this.DEFAULT_PREFIXES };
-  },
-
-  /**
-   * حفظ البادئات المخصصة في إعدادات النظام في PostgreSQL و IndexedDB
-   * @param {Object} prefixes 
-   */
-  async savePrefixes(prefixes) {
-    const updated = {
-      key: 'numbering_prefixes',
-      value: {
-        jobPrefix: (prefixes.jobPrefix || this.DEFAULT_PREFIXES.jobPrefix).trim(),
-        receiptPrefix: (prefixes.receiptPrefix || this.DEFAULT_PREFIXES.receiptPrefix).trim(),
-        paymentPrefix: (prefixes.paymentPrefix || this.DEFAULT_PREFIXES.paymentPrefix).trim()
-      },
-      updatedAt: new Date().toISOString()
-    };
-
-    try {
-      await ApiClient.updateSetting('numbering_prefixes', updated.value);
-    } catch (e) {
-      console.warn('[NumberingService] تعذر حفظ البادئات على الخادم:', e.message);
-    }
-
-    await StorageManager.updateRecord(DB_CONSTANTS.STORES.SYSTEM_SETTINGS, updated);
-    return updated.value;
   },
 
   /**
@@ -204,4 +179,3 @@ export const NumberingService = {
   }
 };
 
-console.log('[NumberingService] تم تحميل وحدة الترقيم الاحترافي التلقائي المستقلة بنجاح.');

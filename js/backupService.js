@@ -24,8 +24,6 @@
  * ============================================================================
  */
 
-import { DB_CONSTANTS } from './constants.js';
-import { StorageManager } from './storage.js';
 import { MESSAGES } from './messages.js';
 import { ApiClient } from './apiClient.js';
 
@@ -217,4 +215,3 @@ export const BackupService = {
   }
 };
 
-console.log('[BackupService] تم تحميل وحدة خدمة النسخ الاحتياطي المستقلة بنجاح.');

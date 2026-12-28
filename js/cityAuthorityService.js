@@ -49,7 +49,7 @@ export const CityAuthorityService = {
       const list = await this.getAll();
       const found = list.find(c => Number(c.id) === numId);
       if (found) return found;
-    } catch (e) {}
+    } catch (e) { console.warn('[CityAuthorityService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
     return await StorageManager.getRecordById(DB_CONSTANTS.STORES.CITY_AUTHORITIES, numId);
   },
 
@@ -76,7 +76,6 @@ export const CityAuthorityService = {
     try {
       const serverCreated = await ApiClient.createCityAuthority(newRecord);
       if (serverCreated && serverCreated.id) {
-        await StorageManager.addRecord(DB_CONSTANTS.STORES.CITY_AUTHORITIES, serverCreated).catch(() => {});
         return serverCreated;
       }
     } catch (e) {

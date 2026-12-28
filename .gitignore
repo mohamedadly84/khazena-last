@@ -1,8 +1,28 @@
+# GIT / نظام إدارة الخزينة — أسرار وبيانات محلية لا تُرفع أبداً لـ GitHub
+# ملفات البيئة وأسرار التوقيع
+.env
+.env.*
+!.env.example
+
+# قاعدة البيانات الحقيقية (فيها هاشات كلمات مرور وسجلات مالية)
+data/treasury_db.json
+data/treasury_db.json.*
+data/.jwt_secret
+*.bak
+*.backup
+
+# أوراق قطع الأراضي المرفوعة محلياً على الهارد — لا تُرفع لـ GitHub
+uploads/
+!uploads/.gitkeep
+!uploads/temp/.gitkeep
+!uploads/land_documents/.gitkeep
+
+# نواتج البناء والتبعيات
 node_modules/
 build/
 dist/
+release/
+app/
 coverage/
-.DS_Store
 *.log
-.env*
-!.env.example
+.DS_Store

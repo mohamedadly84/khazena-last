@@ -147,9 +147,9 @@ export const ExportUI = {
         if (this.currentActivePayload) {
           try {
             await ExportService.exportToPdf(this.currentActivePayload);
-            this.showToast(MESSAGES.EXPORT_SUCCESS, 'success');
+            UIManager.showToast(MESSAGES.EXPORT_SUCCESS, 'success');
           } catch (e) {
-            this.showToast(e.message || MESSAGES.SYSTEM_ERROR, 'danger');
+            UIManager.showToast(e.message || MESSAGES.SYSTEM_ERROR, 'danger');
           }
         }
       });
@@ -162,9 +162,9 @@ export const ExportUI = {
         if (this.currentActivePayload) {
           try {
             ExportService.exportToExcel(this.currentActivePayload);
-            this.showToast(MESSAGES.EXPORT_SUCCESS, 'success');
+            UIManager.showToast(MESSAGES.EXPORT_SUCCESS, 'success');
           } catch (e) {
-            this.showToast(e.message || MESSAGES.SYSTEM_ERROR, 'danger');
+            UIManager.showToast(e.message || MESSAGES.SYSTEM_ERROR, 'danger');
           }
         }
       });
@@ -194,7 +194,7 @@ export const ExportUI = {
 
       // الفحص: إذا لم توجد بيانات للتصدير
       if (!items || items.length === 0) {
-        this.showToast(MESSAGES.NO_EXPORT_DATA, 'warning');
+        UIManager.showToast(MESSAGES.NO_EXPORT_DATA, 'warning');
         return;
       }
 
@@ -234,7 +234,7 @@ export const ExportUI = {
 
     } catch (error) {
       console.error('[ExportUIError] خطأ تصدير كشف الحساب:', error);
-      this.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
+      UIManager.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
     }
   },
 
@@ -261,7 +261,7 @@ export const ExportUI = {
 
       // الفحص: إذا لم توجد بيانات للتصدير
       if (!items || items.length === 0) {
-        this.showToast(MESSAGES.NO_EXPORT_DATA, 'warning');
+        UIManager.showToast(MESSAGES.NO_EXPORT_DATA, 'warning');
         return;
       }
 
@@ -323,7 +323,7 @@ export const ExportUI = {
 
     } catch (error) {
       console.error('[ExportUIError] خطأ تصدير التقرير:', error);
-      this.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
+      UIManager.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
     }
   },
 
@@ -334,7 +334,7 @@ export const ExportUI = {
    */
   async handleJobSummaryExport(action, data) {
     if (!data || !data.job) {
-      this.showToast('لا توجد بيانات ملخص متاحة للتصدير', 'warning');
+      UIManager.showToast('لا توجد بيانات ملخص متاحة للتصدير', 'warning');
       return;
     }
 
@@ -353,7 +353,7 @@ export const ExportUI = {
       this.executeAction(action, payload);
     } catch (error) {
       console.error('[ExportUIError] خطأ تصدير الملخص المالي لبيان الأعمال:', error);
-      this.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
+      UIManager.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
     }
   },
 
@@ -385,10 +385,10 @@ export const ExportUI = {
       this.directPrintHTML(payload);
     } else if (action === 'excel') {
       ExportService.exportToExcel(payload);
-      this.showToast(MESSAGES.EXPORT_SUCCESS, 'success');
+      UIManager.showToast(MESSAGES.EXPORT_SUCCESS, 'success');
     } else if (action === 'pdf') {
       await ExportService.exportToPdf(payload);
-      this.showToast(MESSAGES.EXPORT_SUCCESS, 'success');
+      UIManager.showToast(MESSAGES.EXPORT_SUCCESS, 'success');
     }
   },
 
@@ -511,18 +511,5 @@ export const ExportUI = {
     }
   },
 
-  /**
-   * عرض الإشعارات
-   * @param {string} message 
-   * @param {string} type 
-   */
-  showToast(message, type = 'info') {
-    if (UIManager && typeof UIManager.showToast === 'function') {
-      UIManager.showToast(message, type);
-    } else {
-      alert(message);
-    }
-  }
 };
 
-console.log('[ExportUI] تم تحميل ملف واجهة المخرجات والطباعة بنجاح.');

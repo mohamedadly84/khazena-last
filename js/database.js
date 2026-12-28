@@ -347,4 +347,3 @@ export class DatabaseManager {
 // إنشاء نسخة واحدة مفردة (Singleton) للوحدة
 export const dbManager = new DatabaseManager();
 
-console.log('[DatabaseManager] تم تحميل وحدة إدارة قاعدة البيانات IndexedDB بنجاح.');

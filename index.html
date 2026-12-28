@@ -784,11 +784,11 @@
                             </select>
                         </div>
 
-                        <!-- اختيار الموظف المختص (خاص بتصفية العهد) -->
+                        <!-- اختيار الموظف المختص — تصفية عهدة (اختيار موظف يعني تصفية لعهده، بدون ضريبة) -->
                         <div class="form-group">
-                            <label for="income-employee-id" class="form-label">الموظف المختص (خاص بتصفية العهد)</label>
+                            <label for="income-employee-id" class="form-label">الموظف المختص — تصفية عهدة (اختيار موظف يعني تصفية لعهده، بدون ضريبة)</label>
                             <select id="income-employee-id" class="form-input">
-                                <option value="">-- اختر الموظف (اختياري) --</option>
+                                <option value="">-- بدون موظف = مصروف/إيراد عادي --</option>
                             </select>
                         </div>
 
@@ -956,10 +956,33 @@
                             </div>
                         </div>
 
-                        <!-- اختيار بيان الأعمال بالتسلسل (جهاز -> منطقة -> قطعة -> بيان أعمال) -->
-                        <div class="filter-card" style="margin-bottom: var(--spacing-md); padding: var(--spacing-sm); background-color: var(--color-bg-main); border: 1px solid var(--color-border); border-radius: var(--radius-md);">
+                        <!-- نوع المصروف: اختر نوعاً واحداً فقط؛ تظهر الحقول اللازمة له فقط -->
+                        <fieldset class="form-group expense-type-fieldset">
+                            <legend class="form-label">نوع المصروف *</legend>
+                            <div class="expense-type-options" role="radiogroup" aria-label="نوع المصروف">
+                                <label class="expense-type-option">
+                                    <input type="radio" name="expense-type" value="general" checked>
+                                    <span class="expense-type-option-title">مصروف عام</span>
+                                    <span class="expense-type-option-hint">لا يرتبط ببيان أعمال أو موظف</span>
+                                </label>
+                                <label class="expense-type-option">
+                                    <input type="radio" name="expense-type" value="job">
+                                    <span class="expense-type-option-title">يخص بيان أعمال</span>
+                                    <span class="expense-type-option-hint">جهاز ← منطقة ← قطعة ← بيان</span>
+                                </label>
+                                <label class="expense-type-option">
+                                    <input type="radio" name="expense-type" value="custody">
+                                    <span class="expense-type-option-title">صرف عهدة لموظف</span>
+                                    <span class="expense-type-option-hint">يسجّل عهدة جديدة بدون ضريبة</span>
+                                </label>
+                            </div>
+                            <div id="expense-type-hint" class="expense-type-hint" aria-live="polite">مصروف عام: يكفي إدخال الفئة والبيان والمبلغ.</div>
+                        </fieldset>
+
+                        <!-- اختيار بيان الأعمال بالتسلسل (جهاز -&gt; منطقة -&gt; قطعة -&gt; بيان أعمال)؛ يظهر فقط عند اختيار نوع بيان أعمال -->
+                        <div id="expense-job-section" class="filter-card expense-type-section" hidden style="margin-bottom: var(--spacing-md); padding: var(--spacing-sm); background-color: var(--color-bg-main); border: 1px solid var(--color-border); border-radius: var(--radius-md);">
                             <div style="font-weight: 600; font-size: var(--font-size-sm); color: #dc2626; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.4rem;">
-                                <span>📁</span> <span>ربط بيان الأعمال (Job File) *</span>
+                                <span>📁</span> <span>اختر بيان الأعمال *</span>
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.5rem;">
@@ -985,9 +1008,9 @@
                                     </select>
                                 </div>
                                 <div class="form-group" style="margin-bottom: 0;">
-                                    <label for="expense-job-file-id" class="form-label" style="font-size: var(--font-size-xs); font-weight: bold; color: #dc2626;">رقم بيان الأعمال (اختياري / عام)</label>
+                                    <label for="expense-job-file-id" class="form-label" style="font-size: var(--font-size-xs); font-weight: bold; color: #dc2626;">رقم بيان الأعمال *</label>
                                     <select id="expense-job-file-id" class="form-input" style="padding: 0.5rem; font-weight: bold;">
-                                        <option value="">-- عام (بدون بيان أعمال) --</option>
+                                        <option value="">-- اختر بيان الأعمال --</option>
                                     </select>
                                 </div>
                             </div>
@@ -1004,8 +1027,8 @@
                             </div>
                         </div>
 
-                        <!-- 3- الفئة -->
-                        <div class="form-group">
+                        <!-- الفئة: تظهر فقط للمصروف العام ومصروف بيان الأعمال؛ العهدة مصنّفة تلقائياً -->
+                        <div id="expense-category-group" class="form-group">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--spacing-2xs);">
                                 <label for="expense-category" class="form-label" style="margin-bottom: 0;">الفئة *</label>
                                 <button type="button" id="quick-add-expense-category-btn" class="btn-text" style="font-size: var(--font-size-xs); color: var(--color-primary); cursor: pointer; background: none; border: none; text-decoration: underline; padding: 0;">➕ إضافة تصنيف جديد</button>
@@ -1015,12 +1038,13 @@
                             </select>
                         </div>
 
-                        <!-- اختيار الموظف المختص (خاص بصرف العهد) -->
-                        <div class="form-group">
-                            <label for="expense-employee-id" class="form-label">الموظف المختص (خاص بصرف العهد)</label>
+                        <!-- صرف العهدة: يظهر فقط عند اختيار نوع عهدة؛ اختيار الموظف وحده هو رابط العهدة -->
+                        <div id="expense-employee-group" class="form-group expense-type-section" hidden>
+                            <label for="expense-employee-id" class="form-label">الموظف المستلم للعهدة *</label>
                             <select id="expense-employee-id" class="form-input">
-                                <option value="">-- اختر الموظف (اختياري) --</option>
+                                <option value="">-- اختر الموظف --</option>
                             </select>
+                            <div id="expense-employee-balance" class="expense-employee-balance" aria-live="polite"></div>
                         </div>
 
                         <!-- 4- البيان -->
@@ -2272,7 +2296,7 @@
                                     <th style="text-align: center;">العهد الصادرة</th>
                                     <th style="text-align: center;">العهد المصفاة</th>
                                     <th style="text-align: center;">متبقي العهدة</th>
-                                    <th style="width: 150px; text-align: center;">الإجراءات</th>
+                                    <th style="width: 210px; text-align: center;">الإجراءات</th>
                                 </tr>
                             </thead>
                             <tbody id="employees-table-body">
@@ -2339,6 +2363,26 @@
                                 <option value="true" selected>مفعل (يعمل)</option>
                                 <option value="false">معطل (موقوف)</option>
                             </select>
+                        </div>
+
+                        <!-- 6- الصلاحيات التفصيلية للمستخدم (تفعيل/إلغاء أي صلاحية) -->
+                        <div class="form-group" id="user-permissions-group">
+                            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+                                <label class="form-label" style="margin: 0;">🔐 الصلاحيات التفصيلية لهذا المستخدم</label>
+                                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                                    <button type="button" id="btn-select-all-permissions" class="btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">تحديد الكل</button>
+                                    <button type="button" id="btn-clear-all-permissions" class="btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">إلغاء الكل</button>
+                                    <button type="button" id="btn-role-default-permissions" class="btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">افتراضيات الدور</button>
+                                </div>
+                            </div>
+                            <p style="font-size: var(--font-size-xs); color: var(--text-muted); margin: 0.35rem 0 0.6rem;">
+                                فعّل ✅ أي صلاحية تريدها لهذا المستخدم، وألغِ ❌ أي صلاحية لا تريدها — التغيير يُحفظ فوراً عند الحفظ.
+                                المدير (ADMIN) له كل الصلاحيات دائماً ولا يحتاج تحديد شيء.
+                            </p>
+                            <div id="user-permissions-list" style="max-height: 260px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0.75rem; background-color: var(--color-surface);">
+                                <p style="margin: 0; color: var(--text-muted); font-size: var(--font-size-sm);">جاري تحميل قائمة الصلاحيات…</p>
+                            </div>
+                            <p id="user-permissions-summary" style="font-size: var(--font-size-xs); color: var(--text-muted); margin-top: 0.4rem;"></p>
                         </div>
 
                         <!-- تنبيهات النموذج -->
@@ -3140,6 +3184,101 @@
             </div>
         </div>
 
+        <!-- =================================================================== -->
+        <!-- نافذة إدارة أوراق قطع الأراضي (Parcel Documents Modal)          -->
+        <!-- الحفظ على الهارد بنفس الترتيب: جهاز > منطقة > قطعة > الملف    -->
+        <!-- =================================================================== -->
+        <!-- =================================================================== -->
+        <!-- نافذة كشف حساب عهدة الموظف (Custody Statement Modal)             -->
+        <!-- =================================================================== -->
+        <div id="employee-statement-modal" class="modal-overlay" role="dialog" aria-modal="true" style="display: none;">
+            <div class="modal-card" style="max-width: 820px;">
+                <div class="modal-header">
+                    <h3 id="employee-statement-title" class="modal-title">📋 كشف حساب عهدة</h3>
+                    <button type="button" id="close-employee-statement-btn" class="modal-close-btn" title="إغلاق">✕</button>
+                </div>
+                <div class="modal-body">
+                    <div style="display:flex;flex-wrap:wrap;gap:0.75rem 1rem;align-items:flex-end;margin-bottom:1rem;">
+                        <div class="form-group" style="margin:0;">
+                            <label for="employee-statement-from" class="form-label">من تاريخ</label>
+                            <input type="date" id="employee-statement-from" class="form-input">
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                            <label for="employee-statement-to" class="form-label">إلى تاريخ</label>
+                            <input type="date" id="employee-statement-to" class="form-input">
+                        </div>
+                        <button type="button" id="btn-apply-statement-filter-v2" class="btn btn-danger" style="flex: 1;">تصفية</button>
+                        <button type="button" id="btn-print-employee-statement" class="btn-secondary">🖨️ طباعة الكشف</button>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0.75rem;margin-bottom:1rem;">
+                        <div style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0.75rem;text-align:center;">
+                            <div style="font-size:var(--font-size-xs);color:var(--text-muted);font-weight:600;">العهد الصادرة</div>
+                            <div id="employee-statement-total-advances" style="font-weight:700;color:#dc2626;">0.00 ج.م</div>
+                        </div>
+                        <div style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0.75rem;text-align:center;">
+                            <div style="font-size:var(--font-size-xs);color:var(--text-muted);font-weight:600;">العهد المصفاة</div>
+                            <div id="employee-statement-total-settlements" style="font-weight:700;color:#16a34a;">0.00 ج.م</div>
+                        </div>
+                        <div style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0.75rem;text-align:center;">
+                            <div style="font-size:var(--font-size-xs);color:var(--text-muted);font-weight:600;">المتبقي (رصيد الموظف)</div>
+                            <div id="employee-statement-balance" style="font-weight:700;">0.00 ج.م</div>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive-wrapper">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:50px;text-align:center;">#</th>
+                                    <th style="text-align:center;">التاريخ</th>
+                                    <th>النوع</th>
+                                    <th style="text-align:center;">رقم المستند</th>
+                                    <th>البيان</th>
+                                    <th style="text-align:center;">المبلغ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="employee-statement-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="cancel-employee-statement-btn" class="btn-secondary">إغلاق</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="parcel-docs-modal" class="modal-overlay" role="dialog" aria-modal="true">
+            <div class="modal-card" style="max-width: 640px;">
+                <div class="modal-header">
+                    <h3 id="parcel-docs-modal-title" class="modal-title">📂 أوراق قطعة الأرض</h3>
+                    <button type="button" id="btn-close-parcel-docs-modal" class="modal-close-btn" title="إغلاق">✕</button>
+                </div>
+                <div class="modal-body">
+                    <div id="parcel-docs-upload-area" style="margin-bottom: 1rem; padding: 1rem; border: 2px dashed var(--color-border); border-radius: var(--radius-md); text-align: center;">
+                        <input type="file" id="parcel-doc-file-input" style="display: none;">
+                        <button type="button" id="btn-trigger-upload" class="btn-secondary">📁 اختر ملف للرفع</button>
+                        <span id="parcel-doc-filename" style="margin-right: 1rem; color: var(--text-muted);"></span>
+                        <p style="margin: 0.5rem 0 0; font-size: var(--font-size-xs); color: var(--text-muted);">أو اسحب الملف وأفلته هنا — سيُحفظ في فولدر: جهاز &gt; منطقة &gt; رقم القطعة</p>
+                    </div>
+
+                    <div class="table-responsive-wrapper">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>اسم الملف</th>
+                                    <th style="width: 180px; text-align: center;">الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="parcel-docs-table-body">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- إشعار التنبيه العائم (Toast Notification) -->
         <div id="toast-notification" class="toast-notification" role="status" aria-live="polite">
             <span id="toast-icon">ℹ️</span>
@@ -3158,6 +3297,6 @@
     </div>
 
     <!-- ربط الملف الرئيسي للجافاسكريبت كـ Module -->
-    <script type="module" src="/js/app.js"></script>
+    <script type="module" src="js/app.js?v=20261216_v2"></script>
 </body>
 </html>

@@ -243,4 +243,3 @@ export const SmartSearchService = {
   }
 };
 
-console.log('[SmartSearchService] تم تحميل محرك البحث الذكي الشامل بنجاح.');

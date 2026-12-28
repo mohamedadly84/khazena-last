@@ -25,7 +25,6 @@ import { StorageManager } from './storage.js';
 import { BusinessEngine } from './businessEngine.js';
 import { NumberingService } from './numberingService.js';
 import { FinancialClosingService } from './financialClosingService.js';
-import { MESSAGES } from './messages.js';
 import { ApiClient } from './apiClient.js';
 import { CategoryService } from './categoryService.js';
 import { JobFileService } from './jobFileService.js';
@@ -46,7 +45,7 @@ export const ExpenseService = {
       if (Array.isArray(cats) && cats.length > 0) {
         return cats;
       }
-    } catch (e) {}
+    } catch (e) { console.warn('[ExpenseService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
     let allCategories = await StorageManager.getAllFromStore(DB_CONSTANTS.STORES.CATEGORIES);
     let expenseCategories = allCategories.filter(cat => cat.type === 'expense');
     return expenseCategories;
@@ -212,12 +211,24 @@ export const ExpenseService = {
     const opNumber = await this.generateOperationNumber();
     const now = new Date().toISOString();
 
+    // نوع واحد فقط: إن وُجد نوع صريح من الواجهة يُحترم، وإلا يُشتق من الروابط القديمة
+    const expenseType = data.expenseType || (data.employeeId ? 'custody' : (data.jobFileId ? 'job' : 'general'));
+    const employeeId = expenseType === 'custody' && data.employeeId ? Number(data.employeeId) : null;
+    const jobFileId = expenseType === 'job' && data.jobFileId ? Number(data.jobFileId) : null;
+    if (expenseType === 'custody' && !employeeId) throw new Error('اختر الموظف المستلم للعهدة.');
+    if (expenseType === 'job' && !jobFileId) throw new Error('اختر بيان الأعمال لهذا المصروف.');
+    if (expenseType !== 'custody' && !data.categoryId) throw new Error('اختر فئة المصروف.');
+
     const record = {
       operationNumber: opNumber,
-      jobFileId: data.jobFileId ? Number(data.jobFileId) : null,
-      employeeId: data.employeeId ? Number(data.employeeId) : null,
+      expenseType,
+      jobFileId,
+      employeeId,
+      // موظف مختار = صرف عهدة، وبدون ضريبة قيمة مضافة على العهد
+      isAdvance: expenseType === 'custody',
+      vatRate: expenseType === 'custody' ? 0 : (data.vatRate || 0),
       date: targetDate,
-      categoryId: Number(data.categoryId),
+      categoryId: expenseType === 'custody' ? null : Number(data.categoryId),
       description: data.description.trim(),
       amount: parseFloat(data.amount),
       notes: data.notes ? data.notes.trim() : '',
@@ -228,7 +239,6 @@ export const ExpenseService = {
     try {
       const serverCreated = await ApiClient.createExpense(record);
       if (serverCreated && serverCreated.id) {
-        await StorageManager.addRecord(DB_CONSTANTS.STORES.EXPENSES, serverCreated).catch(() => {});
         return serverCreated;
       }
     } catch (e) {
@@ -257,12 +267,23 @@ export const ExpenseService = {
     await FinancialClosingService.checkDateNotClosed(existing.date, 'تعديل مصروف سابق');
     await FinancialClosingService.checkDateNotClosed(targetDate, 'تعديل مصروف سابق');
 
+    // نوع واحد فقط عند التعديل أيضاً؛ غياب النوع يعني اشتقاقه من روابط الطلب القديمة
+    const expenseType = data.expenseType || (data.employeeId ? 'custody' : (data.jobFileId ? 'job' : 'general'));
+    const employeeId = expenseType === 'custody' && data.employeeId ? Number(data.employeeId) : null;
+    const jobFileId = expenseType === 'job' && data.jobFileId ? Number(data.jobFileId) : null;
+    if (expenseType === 'custody' && !employeeId) throw new Error('اختر الموظف المستلم للعهدة.');
+    if (expenseType === 'job' && !jobFileId) throw new Error('اختر بيان الأعمال لهذا المصروف.');
+    if (expenseType !== 'custody' && !data.categoryId) throw new Error('اختر فئة المصروف.');
+
     const updatedRecord = {
       ...existing,
-      jobFileId: data.jobFileId ? Number(data.jobFileId) : null,
-      employeeId: data.employeeId ? Number(data.employeeId) : null,
+      expenseType,
+      jobFileId,
+      employeeId,
+      isAdvance: expenseType === 'custody',
+      vatRate: expenseType === 'custody' ? 0 : (data.vatRate !== undefined ? data.vatRate : (existing.vatRate || 0)),
       date: targetDate,
-      categoryId: Number(data.categoryId),
+      categoryId: expenseType === 'custody' ? null : Number(data.categoryId),
       description: data.description.trim(),
       amount: parseFloat(data.amount),
       notes: data.notes ? data.notes.trim() : '',
@@ -305,4 +326,3 @@ export const ExpenseService = {
   }
 };
 
-console.log('[ExpenseService] تم تحميل وحدة إدارة خدمات المصروفات المستقلة بنجاح.');

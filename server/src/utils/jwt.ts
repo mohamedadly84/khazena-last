@@ -5,6 +5,9 @@ export interface TokenPayload {
   id: number;
   username: string;
   role: 'ADMIN' | 'ACCOUNTANT' | 'TREASURER' | 'VIEWER';
+  permissions?: string[];
+  // يجب تغيير كلمة المرور (كلمة أولية) — يُمرَّر لشاشة الدخول لفرض التغيير
+  must_change_password?: boolean;
   iat?: number;
   exp?: number;
 }

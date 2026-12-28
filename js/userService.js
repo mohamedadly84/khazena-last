@@ -62,28 +62,8 @@ export const UserService = {
       const allUsers = await this.getAllUsers();
       const found = allUsers.find(u => Number(u.id) === numId);
       if (found) return found;
-    } catch (e) {}
+    } catch (e) { console.warn('[UserService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
     return await StorageManager.getRecordById(DB_CONSTANTS.STORES.USERS, numId);
-  },
-
-  /**
-   * جلب مستخدم حسب اسم المستخدم
-   * @param {string} username 
-   * @returns {Promise<Object|null>}
-   */
-  async getUserByUsername(username) {
-    if (!username) return null;
-    const cleanUsername = username.trim().toLowerCase();
-    try {
-      const allUsers = await this.getAllUsers();
-      const found = allUsers.find(u => (u.username || '').trim().toLowerCase() === cleanUsername);
-      if (found) return found;
-    } catch (e) {}
-    return await StorageManager.getRecordByIndex(
-      DB_CONSTANTS.STORES.USERS,
-      'username',
-      username.trim()
-    );
   },
 
   /**
@@ -275,6 +255,7 @@ export const UserService = {
       username: cleanUsername,
       fullName: cleanFullName,
       role: roleUpper,
+      permissions: Array.isArray(data.permissions) ? data.permissions : [],
       passwordHash: passwordHash,
       salt: salt,
       isActive: isActive,
@@ -289,6 +270,7 @@ export const UserService = {
         username: cleanUsername,
         password: cleanPassword,
         role: roleUpper,
+        permissions: userRecord.permissions,
         fullName: cleanFullName,
         active: isActive
       });
@@ -297,8 +279,8 @@ export const UserService = {
         userRecord.id = serverCreated.id;
         userRecord.username = serverCreated.username;
         userRecord.role = serverCreated.role;
+        if (Array.isArray(serverCreated.permissions)) userRecord.permissions = serverCreated.permissions;
         userRecord.active = serverCreated.active;
-        await StorageManager.addRecord(DB_CONSTANTS.STORES.USERS, userRecord).catch(() => {});
         
         await this.logAudit(
           'إضافة مستخدم',
@@ -348,6 +330,9 @@ export const UserService = {
 
     const cleanFullName = (data.fullName || '').trim();
     const newRole = (data.role || existingUser.role || '').toUpperCase();
+    const newPermissions = data.permissions !== undefined
+      ? (Array.isArray(data.permissions) ? data.permissions : [])
+      : (Array.isArray(existingUser.permissions) ? existingUser.permissions : undefined);
     const newActiveState = data.active !== undefined ? Boolean(data.active) : (existingUser.active !== false);
     const currentRole = (existingUser.role || '').toUpperCase();
     const currentActive = existingUser.active !== false;
@@ -382,6 +367,7 @@ export const UserService = {
       username: existingUser.username,
       fullName: cleanFullName,
       role: newRole,
+      permissions: newPermissions !== undefined ? newPermissions : (existingUser.permissions || []),
       passwordHash: existingUser.passwordHash || '',
       salt: existingUser.salt || '',
       isActive: newActiveState,
@@ -402,6 +388,7 @@ export const UserService = {
       const serverUpdated = await ApiClient.updateUser(numId, {
         username: existingUser.username,
         role: newRole,
+        permissions: newPermissions,
         active: newActiveState,
         password: data.password && data.password.trim() ? data.password.trim() : undefined
       });
@@ -533,4 +520,3 @@ export const UserService = {
   }
 };
 
-console.log('[UserService] تم تحميل وحدة خدمات إدارة المستخدمين V1.1.0 بنجاح.');

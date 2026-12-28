@@ -48,7 +48,7 @@ export const ClientService = {
       const list = await this.getAll();
       const found = list.find(c => Number(c.id) === numId);
       if (found) return found;
-    } catch (e) {}
+    } catch (e) { console.warn('[ClientService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
     return await StorageManager.getRecordById(DB_CONSTANTS.STORES.CLIENTS, numId);
   },
 
@@ -98,7 +98,6 @@ export const ClientService = {
     try {
       const serverCreated = await ApiClient.createClient(newRecord);
       if (serverCreated && serverCreated.id) {
-        await StorageManager.addRecord(DB_CONSTANTS.STORES.CLIENTS, serverCreated).catch(() => {});
         return serverCreated;
       }
     } catch (e) {

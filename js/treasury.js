@@ -55,4 +55,3 @@ export const TreasuryModel = {
   }
 };
 
-console.log('[TreasuryModel] تم تحميل ملف نموذج الخزينة بنجاح.');

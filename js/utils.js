@@ -16,24 +16,7 @@
  * ============================================================================
  */
 
-import { APP_CONFIG } from './config.js';
-
 export const Utils = {
-  /**
-   * تنسيق المبلغ المالي مع الفواصل والرمز
-   * @param {number} amount - المبلغ المالي
-   * @returns {string} المبلغ المنسق
-   */
-  formatMoney(amount = 0) {
-    const num = Number(amount) || 0;
-    const formatted = num.toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    });
-    const symbol = APP_CONFIG.APP_SETTINGS?.CURRENCY_SYMBOL || APP_CONFIG.CURRENCY_SYMBOL || 'ج.م';
-    return `${formatted} ${symbol}`;
-  },
-
   /**
    * الحصول على التاريخ الحالي بتنسيق عربي واضح
    * @returns {string} التاريخ الحالي
@@ -48,28 +31,31 @@ export const Utils = {
   },
 
   /**
-   * توليد معرف فريد للمعاملات أو العمليات
-   * @returns {string} المعرف الفريد
-   */
-  generateUniqueId() {
-    return 'tx_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 9);
-  },
-
-  /**
-   * التحقق مما إذا كان التطبيق يعمل أوفلاين
-   * @returns {boolean}
-   */
-  isOffline() {
-    return !navigator.onLine;
-  },
-
-  /**
    * تطهير النصوص لمنع هجمات الحقن النصي XSS
    * @param {any} str - النص المراد تطهيره
    * @returns {string} النص المطهّر
    */
+  showToast(message, type = 'info') {
+    const toast = document.getElementById('toast-notification');
+    const toastMsg = document.getElementById('toast-message');
+    const toastIcon = document.getElementById('toast-icon');
+
+    if (toast && toastMsg) {
+      toastMsg.textContent = message;
+      if (toastIcon) {
+        toastIcon.textContent = type === 'success' ? '✓' : 'ℹ️';
+      }
+      toast.classList.add('show');
+
+      if (this._toastTimer) clearTimeout(this._toastTimer);
+      this._toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+      }, 3500);
+    }
+  },
+
   escapeHtml(str) {
-    if (str === null || str === undefined) return '';
+    if (!str) return '';
     return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -79,4 +65,3 @@ export const Utils = {
   }
 };
 
-console.log('[Utils] تم تحميل وحدة الأدوات ودوال المساعدة بنجاح.');

@@ -18,6 +18,12 @@ export function successResponse<T>(res: Response, data: T, message?: string, sta
   return res.status(statusCode).json(response);
 }
 
+export function errorMessage(error: unknown, fallback = 'حدث خطأ غير متوقع'): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'string' && error) return error;
+  return fallback;
+}
+
 export function errorResponse(res: Response, error: string, statusCode: number = 400, message?: string) {
   const response: ApiResponse = {
     success: false,

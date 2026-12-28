@@ -58,7 +58,7 @@ export const LandParcelService = {
       const list = await this.getAll();
       const found = list.find(p => Number(p.id) === numId);
       if (found) return found;
-    } catch (e) {}
+    } catch (e) { console.warn('[LandParcelService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
     return await StorageManager.getRecordById(DB_CONSTANTS.STORES.LAND_PARCELS, numId);
   },
 
@@ -98,7 +98,6 @@ export const LandParcelService = {
     try {
       const serverCreated = await ApiClient.createLandParcel(newRecord);
       if (serverCreated && serverCreated.id) {
-        await StorageManager.addRecord(DB_CONSTANTS.STORES.LAND_PARCELS, serverCreated).catch(() => {});
         return serverCreated;
       }
     } catch (e) {

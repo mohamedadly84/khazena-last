@@ -46,11 +46,3 @@ export const LOCAL_STORAGE_KEYS = {
   UI_PREFERENCES: 'treasury_ui_prefs'      // تفضيلات الواجهة البسيطة
 };
 
-export const APP_EVENTS = {
-  // أسماء الأحداث العامة للنظام
-  DB_READY: 'treasury:db_ready',
-  DB_ERROR: 'treasury:db_error',
-  STATE_CHANGE: 'treasury:state_change'
-};
-
-console.log('[Constants] تم تحميل ملف الثوابت وأسماء Object Stores بنجاح.');

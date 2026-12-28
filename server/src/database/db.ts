@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import {
   UserRecord,
   CityAuthorityRecord,
@@ -15,6 +16,8 @@ import {
   AuditLogRecord
 } from './schema';
 import { generateSalt, hashPasswordWithSalt } from '../utils/crypto';
+import { roleDefaultPermissions } from '../utils/permissions';
+import { env } from '../config/env';
 
 export class CentralDatabase {
   public users: Map<number, UserRecord> = new Map();
@@ -86,7 +89,16 @@ export class CentralDatabase {
       if (fs.existsSync(this.dbFilePath)) {
         const raw = fs.readFileSync(this.dbFilePath, 'utf-8');
         const state = JSON.parse(raw);
-        if (state.users) this.users = new Map(state.users);
+        if (state.users) {
+          this.users = new Map(
+            state.users.map(([id, u]: any) => {
+              const role = (u.role || 'VIEWER').toUpperCase();
+              // ترحيل آمن: مستخدم قديم بدون قائمة صلاحيات ياخد افتراضيات دوره (حتى لا يفقد صلاحياته فجأة)
+              const permissions = Array.isArray(u.permissions) ? u.permissions : roleDefaultPermissions(role);
+              return [Number(id), { ...u, role, permissions }];
+            })
+          );
+        }
         if (state.cityAuthorities) this.cityAuthorities = new Map(state.cityAuthorities);
         if (state.areas) this.areas = new Map(state.areas);
         if (state.landParcels) this.landParcels = new Map(state.landParcels);
@@ -108,21 +120,32 @@ export class CentralDatabase {
   }
 
   public initDefaultSeedData() {
-    // Seed default admin user
+    // Seed default admin user — كلمة أولية: من البيئة ADMIN_INITIAL_PASSWORD،
+    // وإلا مولّدة عشوائياً ومطبوعة مرة واحدة + إجبار تغييرها عند أول دخول.
     if (this.users.size === 0) {
+      const fromEnv = (env.ADMIN_INITIAL_PASSWORD || '').trim();
+      const initialPassword = fromEnv || crypto.randomBytes(9).toString('base64url');
       const salt = generateSalt();
-      const passwordHash = hashPasswordWithSalt('admin123', salt);
+      const passwordHash = hashPasswordWithSalt(initialPassword, salt);
       const adminUser: UserRecord = {
         id: this.getNextId('users'),
         username: 'admin',
         password_hash: passwordHash,
         salt,
         role: 'ADMIN',
+        permissions: ['*'], // '*' means all permissions
         active: true,
+        must_change_password: !fromEnv,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
       this.users.set(adminUser.id, adminUser);
+      if (!fromEnv) {
+        console.log('============================================================');
+        console.log('[Security] كلمة مرور المدير الأولية (admin):', initialPassword);
+        console.log('[Security] سجّل الدخول بها وغيّرها فوراً من شاشة المستخدمين.');
+        console.log('============================================================');
+      }
     }
 
     // Seed default company settings
@@ -255,6 +278,8 @@ export class CentralDatabase {
     const user: UserRecord = {
       id,
       ...data,
+      // لو القائمة مش مبعوتة خالص → افتراضيات الدور، ولو مبعوتة (بما فيها []) تتحترم زي ما هي
+      permissions: Array.isArray(data.permissions) ? data.permissions : roleDefaultPermissions(data.role),
       created_at: now,
       updated_at: now,
     };

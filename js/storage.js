@@ -401,29 +401,6 @@ export const StorageManager = {
       console.warn(`[StorageManager] فشل حذف السجل من الخادم المركزي (${storeName}):`, err.message);
       return false;
     }
-  },
-
-  /**
-   * تفريغ الجدول محلياً (لا يتم إجراء أي حفظ محلي)
-   * @param {string} storeName 
-   * @returns {Promise<boolean>}
-   */
-  async clearStore(storeName) {
-    return true;
-  },
-
-  /**
-   * إضافة دفعة عناصر محلياً (لا يتم إجراء أي حفظ محلي)
-   * @param {string} storeName 
-   * @param {Array} items 
-   * @returns {Promise<boolean>}
-   */
-  async addBatchToStore(storeName, items) {
-    if (!Array.isArray(items)) return true;
-    for (const item of items) {
-      await this.addRecord(storeName, item).catch(() => {});
-    }
-    return true;
   }
 };
 

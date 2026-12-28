@@ -25,7 +25,6 @@ import { StorageManager } from './storage.js';
 import { BusinessEngine } from './businessEngine.js';
 import { NumberingService } from './numberingService.js';
 import { FinancialClosingService } from './financialClosingService.js';
-import { MESSAGES } from './messages.js';
 import { ApiClient } from './apiClient.js';
 import { CategoryService } from './categoryService.js';
 import { JobFileService } from './jobFileService.js';
@@ -46,7 +45,7 @@ export const IncomeService = {
       if (Array.isArray(cats) && cats.length > 0) {
         return cats;
       }
-    } catch (e) {}
+    } catch (e) { console.warn('[IncomeService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
     let allCategories = await StorageManager.getAllFromStore(DB_CONSTANTS.STORES.CATEGORIES);
     let incomeCategories = allCategories.filter(cat => cat.type === 'income');
     return incomeCategories;
@@ -216,6 +215,9 @@ export const IncomeService = {
       operationNumber: opNumber,
       jobFileId: data.jobFileId ? Number(data.jobFileId) : null,
       employeeId: data.employeeId ? Number(data.employeeId) : null,
+      // تصفية عهدة (موظف مختار): بدون ضريبة قيمة مضافة حتى لا يتشوه الرصيد
+      vatRate: data.employeeId ? 0 : (data.vatRate || 0),
+      allowNegativeCustody: data.allowNegativeCustody === true,
       date: targetDate,
       categoryId: Number(data.categoryId),
       description: data.description.trim(),
@@ -228,7 +230,6 @@ export const IncomeService = {
     try {
       const serverCreated = await ApiClient.createIncome(record);
       if (serverCreated && serverCreated.id) {
-        await StorageManager.addRecord(DB_CONSTANTS.STORES.INCOMES, serverCreated).catch(() => {});
         return serverCreated;
       }
     } catch (e) {
@@ -261,6 +262,8 @@ export const IncomeService = {
       ...existing,
       jobFileId: data.jobFileId ? Number(data.jobFileId) : null,
       employeeId: data.employeeId ? Number(data.employeeId) : null,
+      vatRate: data.employeeId ? 0 : (data.vatRate !== undefined ? data.vatRate : (existing.vatRate || 0)),
+      allowNegativeCustody: data.allowNegativeCustody === true,
       date: targetDate,
       categoryId: Number(data.categoryId),
       description: data.description.trim(),
@@ -305,4 +308,3 @@ export const IncomeService = {
   }
 };
 
-console.log('[IncomeService] تم تحميل وحدة إدارة خدمات الإيرادات المستقلة بنجاح.');

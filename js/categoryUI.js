@@ -22,6 +22,7 @@
  */
 
 import { CategoryService } from './categoryService.js';
+import { Utils } from './utils.js';
 import { MESSAGES } from './messages.js';
 import { UIManager } from './ui.js';
 import { SessionManager } from './sessionManager.js';
@@ -160,7 +161,7 @@ export const CategoryUI = {
 
       tableBody.innerHTML = categories.map(cat => {
         const formattedDate = this.formatDate(cat.createdAt);
-        const descriptionText = cat.description ? this.escapeHtml(cat.description) : '<span class="text-muted">لا يوجد وصف</span>';
+        const descriptionText = cat.description ? Utils.escapeHtml(cat.description) : '<span class="text-muted">لا يوجد وصف</span>';
 
         const actionsHtml = isReadOnly
           ? '<span class="status-badge role-viewer">👁️ مشاهدة فقط</span>'
@@ -177,7 +178,7 @@ export const CategoryUI = {
 
         return `
           <tr>
-            <td><strong>${this.escapeHtml(cat.name)}</strong></td>
+            <td><strong>${Utils.escapeHtml(cat.name)}</strong></td>
             <td>${descriptionText}</td>
             <td>${formattedDate}</td>
             <td>${actionsHtml}</td>
@@ -228,7 +229,7 @@ export const CategoryUI = {
    */
   openAddModal() {
     if (SessionManager.isReadOnly()) {
-      this.showToast('عفواً، لا تملك صلاحية الإضافة (حساب مشاهد فقط)', 'danger');
+      UIManager.showToast('عفواً، لا تملك صلاحية الإضافة (حساب مشاهد فقط)', 'danger');
       return;
     }
     const modal = document.getElementById('category-modal');
@@ -262,7 +263,7 @@ export const CategoryUI = {
    */
   async openEditModal(id) {
     if (SessionManager.isReadOnly()) {
-      this.showToast('عفواً، لا تملك صلاحية التعديل (حساب مشاهد فقط)', 'danger');
+      UIManager.showToast('عفواً، لا تملك صلاحية التعديل (حساب مشاهد فقط)', 'danger');
       return;
     }
     const modal = document.getElementById('category-modal');
@@ -274,7 +275,7 @@ export const CategoryUI = {
     try {
       const cat = await CategoryService.getCategoryById(id);
       if (!cat) {
-        this.showToast('التصنيف المراد تعديله غير موجود', 'danger');
+        UIManager.showToast('التصنيف المراد تعديله غير موجود', 'danger');
         return;
       }
 
@@ -295,7 +296,7 @@ export const CategoryUI = {
       modal.classList.add('show');
     } catch (error) {
       console.error('[CategoryUIError] خطأ فتح نافذة التعديل:', error);
-      this.showToast('فشل تحميل بيانات التصنيف', 'danger');
+      UIManager.showToast('فشل تحميل بيانات التصنيف', 'danger');
     }
   },
 
@@ -312,7 +313,7 @@ export const CategoryUI = {
    */
   async handleFormSubmit() {
     if (SessionManager.isReadOnly()) {
-      this.showToast('عفواً، لا تملك صلاحية حفظ أو تعديل التصنيفات (حساب مشاهد فقط)', 'danger');
+      UIManager.showToast('عفواً، لا تملك صلاحية حفظ أو تعديل التصنيفات (حساب مشاهد فقط)', 'danger');
       return;
     }
     const id = document.getElementById('category-id').value;
@@ -327,11 +328,11 @@ export const CategoryUI = {
       if (id) {
         // تعديل
         await CategoryService.updateCategory(id, { name, description });
-        this.showToast(MESSAGES.CATEGORY_UPDATE_SUCCESS, 'success');
+        UIManager.showToast(MESSAGES.CATEGORY_UPDATE_SUCCESS, 'success');
       } else {
         // إضافة
         await CategoryService.addCategory({ type, name, description });
-        this.showToast(MESSAGES.CATEGORY_ADD_SUCCESS, 'success');
+        UIManager.showToast(MESSAGES.CATEGORY_ADD_SUCCESS, 'success');
       }
 
       this.closeCategoryModal();
@@ -350,7 +351,7 @@ export const CategoryUI = {
         formAlert.textContent = error.message || MESSAGES.SYSTEM_ERROR;
         formAlert.style.display = 'block';
       } else {
-        this.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
+        UIManager.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
       }
     }
   },
@@ -361,7 +362,7 @@ export const CategoryUI = {
    */
   async askDeleteConfirmation(id) {
     if (SessionManager.isReadOnly()) {
-      this.showToast('عفواً، لا تملك صلاحية الحذف (حساب مشاهد فقط)', 'danger');
+      UIManager.showToast('عفواً، لا تملك صلاحية الحذف (حساب مشاهد فقط)', 'danger');
       return;
     }
     this.pendingDeleteId = id;
@@ -380,7 +381,7 @@ export const CategoryUI = {
       modal.classList.add('show');
     } catch (error) {
       console.error('[CategoryUIError] خطأ فتح نافذة حذف التصنيف:', error);
-      this.showToast('فشل فتح نافذة التأكيد', 'danger');
+      UIManager.showToast('فشل فتح نافذة التأكيد', 'danger');
     }
   },
 
@@ -402,12 +403,12 @@ export const CategoryUI = {
     try {
       await CategoryService.deleteCategory(this.pendingDeleteId);
       this.closeDeleteModal();
-      this.showToast(MESSAGES.CATEGORY_DELETE_SUCCESS, 'success');
+      UIManager.showToast(MESSAGES.CATEGORY_DELETE_SUCCESS, 'success');
       this.renderView();
     } catch (error) {
       // إغلاق نافذة الحذف وعرض رسالة الخطأ (مثل رسالة التصنيف مستخدم في عمليات مالية)
       this.closeDeleteModal();
-      this.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
+      UIManager.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
     }
   },
 
@@ -431,28 +432,6 @@ export const CategoryUI = {
    * @param {string} str 
    * @returns {string}
    */
-  escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  },
 
-  /**
-   * عرض الإشعارات
-   * @param {string} message 
-   * @param {string} type 
-   */
-  showToast(message, type = 'info') {
-    if (UIManager && typeof UIManager.showToast === 'function') {
-      UIManager.showToast(message, type);
-    } else {
-      alert(message);
-    }
-  }
 };
 
-console.log('[CategoryUI] تم تحميل ملف واجهة المستخدم المستقلة للتصنيفات بنجاح.');

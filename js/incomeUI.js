@@ -22,6 +22,7 @@
  */
 
 import { MESSAGES } from './messages.js';
+import { Utils } from './utils.js';
 import { IncomeService } from './incomeService.js';
 import { CompanyService } from './companyService.js';
 import { TafqeetService } from './tafqeetService.js';
@@ -34,6 +35,7 @@ import { LandParcelService } from './landParcelService.js';
 import { JobFileService } from './jobFileService.js';
 import { ClientService } from './clientService.js';
 import { EmployeeService } from './employeeService.js';
+import { ExpenseService } from './expenseService.js';
 import { FinancialClosingService } from './financialClosingService.js';
 import { ExecutiveDashboardUI } from './executiveDashboardUI.js';
 
@@ -324,7 +326,7 @@ export const IncomeUI = {
    */
   async openAddModal() {
     if (SessionManager.isReadOnly()) {
-      this.showToast('عفواً، لا تملك صلاحية الإضافة (حساب مشاهد فقط)', 'danger');
+      Utils.showToast('عفواً، لا تملك صلاحية الإضافة (حساب مشاهد فقط)', 'danger');
       return;
     }
     this.resetForm();
@@ -387,13 +389,13 @@ export const IncomeUI = {
    */
   async openEditModal(id) {
     if (SessionManager.isReadOnly()) {
-      this.showToast('عفواً، لا تملك صلاحية التعديل (حساب مشاهد فقط)', 'danger');
+      Utils.showToast('عفواً، لا تملك صلاحية التعديل (حساب مشاهد فقط)', 'danger');
       return;
     }
     try {
       const income = await IncomeService.getIncomeById(id);
       if (!income) {
-        this.showToast('لم يتم العثور على سجل الإيراد المطلوبة', 'danger');
+        Utils.showToast('لم يتم العثور على سجل الإيراد المطلوبة', 'danger');
         return;
       }
 
@@ -563,9 +565,48 @@ export const IncomeUI = {
       return;
     }
 
+    // --- حماية العهدة في الواجهة: التصفية لا تتجاوز مستحق الموظف إلا بتأكيد صريح ---
+    let allowNegativeCustody = false;
+    if (employeeId) {
+      try {
+        const [allExpenses, allIncomes] = await Promise.all([
+          ExpenseService.getAllExpenses().catch(() => []),
+          IncomeService.getAllIncomes().catch(() => []),
+        ]);
+        const empIdNum = Number(employeeId);
+        const custodyOf = (row) => row && row.employeeId && Number(row.employeeId) > 0 ? Number(row.employeeId) : null;
+        let advanced = 0;
+        let settled = 0;
+        allExpenses.forEach(e => { if (custodyOf(e) === empIdNum) advanced += parseFloat(e.amount) || 0; });
+        allIncomes.forEach(i => {
+          if (id && Number(i.id) === Number(id)) return; // استثناء سند التصفية نفسه عند التعديل
+          if (custodyOf(i) === empIdNum) settled += parseFloat(i.amount) || 0;
+        });
+        const available = Math.round((advanced - settled) * 100) / 100;
+        if (numericAmount > available) {
+          const empName = document.getElementById('income-employee-id')?.selectedOptions?.[0]?.textContent?.trim() || 'الموظف';
+          const proceed = confirm(
+            `تحذير عهدة: مبلغ التصفية (${numericAmount.toFixed(2)}) أكبر من رصيد العهدة المستحق (${available.toFixed(2)}) للموظف ${empName}.\n\n` +
+            `هل تريد الحفظ رغم ذلك؟ (سيصبح الرصيد سالباً — مستحقاً للموظف).`
+          );
+          if (!proceed) {
+            this.showFormAlert(
+              `مبلغ التصفية يتجاوز رصيد العهدة المستحق (${available.toFixed(2)}). قلّل المبلغ أو صِفّر العهد أولاً.`,
+              'danger'
+            );
+            return;
+          }
+          allowNegativeCustody = true;
+        }
+      } catch (custodyErr) {
+        console.warn('[IncomeUI] تعذر فحص رصيد العهدة محلياً، سيتكفل السيرفر بالتحقق:', custodyErr?.message);
+      }
+    }
+
     const payload = {
       jobFileId,
       employeeId,
+      allowNegativeCustody,
       categoryId,
       description,
       amount: numericAmount,
@@ -577,11 +618,11 @@ export const IncomeUI = {
       if (id) {
         // عملية تعديل
         await IncomeService.updateIncome(id, payload);
-        this.showToast(MESSAGES.INCOME_UPDATE_SUCCESS, 'success');
+        Utils.showToast(MESSAGES.INCOME_UPDATE_SUCCESS, 'success');
       } else {
         // عملية إضافة جديدة
         await IncomeService.addIncome(payload);
-        this.showToast(MESSAGES.INCOME_ADD_SUCCESS, 'success');
+        Utils.showToast(MESSAGES.INCOME_ADD_SUCCESS, 'success');
       }
 
       this.closeModal();
@@ -645,16 +686,16 @@ export const IncomeUI = {
 
         rowsHTML += `
           <tr ${isLocked ? 'style="background-color: rgba(239, 68, 68, 0.04);"' : ''}>
-            <td><span class="badge-op-number">${this.escapeHTML(inc.operationNumber)}</span> ${lockedBadge}</td>
-            <td><span class="badge-category" style="background-color: #e0f2fe; color: #0369a1; font-weight: bold;">${this.escapeHTML(inc.jobFileNumber)}</span></td>
-            <td>${this.escapeHTML(inc.date || '')}</td>
-            <td><span class="badge-category">${this.escapeHTML(inc.categoryName || '')}</span></td>
+            <td><span class="badge-op-number">${Utils.escapeHtml(inc.operationNumber)}</span> ${lockedBadge}</td>
+            <td><span class="badge-category" style="background-color: #e0f2fe; color: #0369a1; font-weight: bold;">${Utils.escapeHtml(inc.jobFileNumber)}</span></td>
+            <td>${Utils.escapeHtml(inc.date || '')}</td>
+            <td><span class="badge-category">${Utils.escapeHtml(inc.categoryName || '')}</span></td>
             <td>
-              <strong>${this.escapeHTML(inc.description || '')}</strong>
-              ${inc.clientName ? `<br><small style="color: var(--text-muted);">👤 ${this.escapeHTML(inc.clientName)} (${this.escapeHTML(inc.cityAuthorityName)})</small>` : ''}
+              <strong>${Utils.escapeHtml(inc.description || '')}</strong>
+              ${inc.clientName ? `<br><small style="color: var(--text-muted);">👤 ${Utils.escapeHtml(inc.clientName)} (${Utils.escapeHtml(inc.cityAuthorityName)})</small>` : ''}
             </td>
             <td><span class="amount-income">${formattedAmount}</span></td>
-            <td>${this.escapeHTML(inc.notes || '-')}</td>
+            <td>${Utils.escapeHtml(inc.notes || '-')}</td>
             <td class="actions-cell">${actionsHtml}</td>
           </tr>
         `;
@@ -697,7 +738,7 @@ export const IncomeUI = {
       const incomes = await IncomeService.getAllIncomes();
       const inc = incomes.find(i => Number(i.id) === Number(id));
       if (!inc) {
-        this.showToast('سجل الإيراد غير موجود', 'danger');
+        Utils.showToast('سجل الإيراد غير موجود', 'danger');
         return;
       }
 
@@ -803,7 +844,7 @@ export const IncomeUI = {
    */
   askDeleteConfirmation(id) {
     if (SessionManager.isReadOnly()) {
-      this.showToast('عفواً، لا تملك صلاحية الحذف (حساب مشاهد فقط)', 'danger');
+      Utils.showToast('عفواً، لا تملك صلاحية الحذف (حساب مشاهد فقط)', 'danger');
       return;
     }
     this.pendingDeleteId = id;
@@ -827,13 +868,13 @@ export const IncomeUI = {
 
     try {
       await IncomeService.deleteIncome(this.pendingDeleteId);
-      this.showToast(MESSAGES.INCOME_DELETE_SUCCESS, 'success');
+      Utils.showToast(MESSAGES.INCOME_DELETE_SUCCESS, 'success');
       this.closeDeleteModal();
       await this.renderIncomesTable();
       this.updateDashboardMetrics();
     } catch (err) {
       console.error('[IncomeUI] خطأ أثناء الحذف:', err);
-      this.showToast(MESSAGES.SYSTEM_ERROR, 'danger');
+      Utils.showToast(MESSAGES.SYSTEM_ERROR, 'danger');
     } finally {
       this.pendingDeleteId = null;
     }
@@ -899,44 +940,11 @@ export const IncomeUI = {
     }
   },
 
-  /**
-   * عرض إشعار عائم تنبيهي
-   * @param {string} message 
-   * @param {string} type 
-   */
-  showToast(message, type = 'info') {
-    const toast = document.getElementById('toast-notification');
-    const toastMsg = document.getElementById('toast-message');
-    const toastIcon = document.getElementById('toast-icon');
-
-    if (toast && toastMsg) {
-      toastMsg.textContent = message;
-      if (toastIcon) {
-        toastIcon.textContent = type === 'success' ? '✓' : 'ℹ️';
-      }
-      toast.classList.add('show');
-
-      if (this.toastTimer) clearTimeout(this.toastTimer);
-      this.toastTimer = setTimeout(() => {
-        toast.classList.remove('show');
-      }, 3500);
-    }
-  },
 
   /**
    * حماية وتحصين النصوص لتفادي ثغرات XSS
    * @param {string} str 
    * @returns {string}
    */
-  escapeHTML(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
 };
 
-console.log('[IncomeUI] تم تحميل وحدة الواجهة الخاصة ببرنامج الإيرادات (Phase 4) بنجاح.');

@@ -230,4 +230,3 @@ export const FinancialClosingService = {
   }
 };
 
-console.log('[FinancialClosingService] تم تحميل وحدة الإقفال المالي المستقلة V1.1.0 Enterprise بنجاح.');

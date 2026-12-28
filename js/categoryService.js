@@ -103,7 +103,7 @@ export const CategoryService = {
       const all = await this.getAllCategories();
       const found = all.find(c => Number(c.id) === numId);
       if (found) return found;
-    } catch (e) {}
+    } catch (e) { console.warn('[CategoryService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
     return await StorageManager.getRecordById(DB_CONSTANTS.STORES.CATEGORIES, numId);
   },
 
@@ -184,7 +184,6 @@ export const CategoryService = {
     try {
       const serverCreated = await ApiClient.createCategory(record);
       if (serverCreated && serverCreated.id) {
-        await StorageManager.addRecord(DB_CONSTANTS.STORES.CATEGORIES, serverCreated).catch(() => {});
         return serverCreated;
       }
     } catch (e) {
@@ -263,4 +262,3 @@ export const CategoryService = {
   }
 };
 
-console.log('[CategoryService] تم تحميل وحدة خدمات التصنيفات المستقلة بنجاح.');

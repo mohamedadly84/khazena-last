@@ -89,14 +89,7 @@ export const ApiClient = {
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
-
-    try {
-      const sessionData = localStorage.getItem('treasury_current_session');
-      if (sessionData) {
-        headers['X-User-Data'] = encodeURIComponent(sessionData);
-      }
-    } catch (_) {}
-
+    // الهوية = التوكن فقط. لا يُرسل أي بيانات جلسة قابلة للتزوير من localStorage.
     return headers;
   },
 
@@ -149,10 +142,6 @@ export const ApiClient = {
     return data;
   },
 
-  async getMe() {
-    return await this.request('/auth/me');
-  },
-
   // --- Users Operations ---
   async getUsers() {
     const users = await this.request('/users');
@@ -161,10 +150,15 @@ export const ApiClient = {
       username: u.username,
       fullName: u.username === 'admin' ? 'مدير النظام الافتراضي' : u.username,
       role: u.role,
+      permissions: Array.isArray(u.permissions) ? u.permissions : [],
       active: u.active !== false,
       createdAt: u.created_at,
       updatedAt: u.created_at
     }));
+  },
+
+  async getPermissionsCatalog() {
+    return await this.request('/permissions');
   },
 
   async createUser(userData) {
@@ -173,6 +167,9 @@ export const ApiClient = {
       password: userData.password || userData.passwordHash || '123456',
       role: userData.role || 'VIEWER'
     };
+    if (userData.permissions !== undefined) {
+      payload.permissions = Array.isArray(userData.permissions) ? userData.permissions : [];
+    }
     const created = await this.request('/users', {
       method: 'POST',
       body: JSON.stringify(payload)
@@ -182,6 +179,7 @@ export const ApiClient = {
       username: created.username,
       fullName: created.username,
       role: created.role,
+      permissions: Array.isArray(created.permissions) ? created.permissions : payload.permissions,
       active: created.active !== false
     };
   },
@@ -195,6 +193,9 @@ export const ApiClient = {
     if (userData.password) {
       payload.password = userData.password;
     }
+    if (userData.permissions !== undefined) {
+      payload.permissions = Array.isArray(userData.permissions) ? userData.permissions : [];
+    }
     const updated = await this.request(`/users/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload)
@@ -204,6 +205,7 @@ export const ApiClient = {
       username: updated.username,
       fullName: updated.username,
       role: updated.role,
+      permissions: Array.isArray(updated.permissions) ? updated.permissions : payload.permissions,
       active: updated.active !== false
     };
   },
@@ -226,6 +228,8 @@ export const ApiClient = {
       categoryId: item.category_id,
       userId: item.user_id,
       jobFileId: item.job_file_id,
+      // تصفية عهدة: بدون هذا السطر تضيع علاقة التصفية بالموظف عند القراءة من السيرفر
+      employeeId: item.employee_id ? Number(item.employee_id) : null,
       description: item.statement || '',
       notes: item.notes || '',
       createdAt: item.created_at,
@@ -241,9 +245,11 @@ export const ApiClient = {
       vat_rate: data.vatRate || 0,
       category_id: data.categoryId,
       job_file_id: data.jobFileId,
+      employee_id: data.employeeId ? Number(data.employeeId) : null,
       statement: data.description || data.statement,
       notes: data.notes
     };
+    if (data.allowNegativeCustody) payload.allow_negative_custody = true;
     const created = await this.request('/incomes', {
       method: 'POST',
       body: JSON.stringify(payload)
@@ -259,6 +265,7 @@ export const ApiClient = {
       categoryId: created.category_id,
       userId: created.user_id,
       jobFileId: created.job_file_id,
+      employeeId: created.employee_id ? Number(created.employee_id) : null,
       description: created.statement || '',
       notes: created.notes || ''
     };
@@ -275,6 +282,10 @@ export const ApiClient = {
       statement: data.description || data.statement,
       notes: data.notes
     };
+    if (data.employeeId !== undefined) {
+      payload.employee_id = data.employeeId ? Number(data.employeeId) : null;
+    }
+    if (data.allowNegativeCustody) payload.allow_negative_custody = true;
     const updated = await this.request(`/incomes/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload)
@@ -290,6 +301,7 @@ export const ApiClient = {
       categoryId: updated.category_id,
       userId: updated.user_id,
       jobFileId: updated.job_file_id,
+      employeeId: updated.employee_id ? Number(updated.employee_id) : null,
       description: updated.statement || '',
       notes: updated.notes || ''
     };
@@ -323,15 +335,20 @@ export const ApiClient = {
   },
 
   async createExpense(data) {
+    // نوع صريح من الواجهة أو اشتقاق متوافق مع الطلبات القديمة. نوع واحد فقط لكل مصروف.
+    const expenseType = data.expenseType || (data.employeeId ? 'custody' : (data.jobFileId ? 'job' : 'general'));
+    const custodyEmployeeId = expenseType === 'custody' && data.employeeId ? Number(data.employeeId) : null;
+    const jobFileId = expenseType === 'job' && data.jobFileId ? Number(data.jobFileId) : null;
     const payload = {
       operation_number: data.operationNumber,
+      expense_type: expenseType,
       date: data.date,
       amount: data.amount,
-      vat_rate: data.vatRate || 0,
-      category_id: data.categoryId,
-      job_file_id: data.jobFileId,
-      employee_id: data.employeeId,
-      is_advance: data.isAdvance ? true : false,
+      vat_rate: custodyEmployeeId ? 0 : (data.vatRate || 0),
+      category_id: expenseType === 'custody' ? null : data.categoryId,
+      job_file_id: jobFileId,
+      employee_id: custodyEmployeeId,
+      is_advance: expenseType === 'custody',
       statement: data.description || data.statement,
       notes: data.notes
     };
@@ -358,15 +375,23 @@ export const ApiClient = {
   },
 
   async updateExpense(id, data) {
+    // نفس قاعدة النوع الواحد عند التعديل؛ غياب الحقل يعني احتفاظ السيرفر بالقيمة الحالية
+    const hasType = ['general', 'job', 'custody'].includes(data.expenseType);
+    const hasEmployee = data.employeeId !== undefined;
+    const hasJob = data.jobFileId !== undefined;
+    const derivedType = hasType ? data.expenseType : (hasEmployee && data.employeeId ? 'custody' : (hasJob && data.jobFileId ? 'job' : (hasEmployee || hasJob ? 'general' : undefined)));
+    const custodyEmployeeId = derivedType === 'custody' ? Number(data.employeeId) : null;
+    const jobFileId = derivedType === 'job' ? Number(data.jobFileId) : null;
     const payload = {
       operation_number: data.operationNumber,
+      expense_type: derivedType,
       date: data.date,
       amount: data.amount,
-      vat_rate: data.vatRate || 0,
-      category_id: data.categoryId,
-      job_file_id: data.jobFileId,
-      employee_id: data.employeeId,
-      is_advance: data.isAdvance ? true : false,
+      vat_rate: custodyEmployeeId ? 0 : (data.vatRate || 0),
+      category_id: derivedType === 'custody' ? null : data.categoryId,
+      job_file_id: derivedType ? jobFileId : data.jobFileId,
+      employee_id: derivedType ? custodyEmployeeId : data.employeeId,
+      is_advance: derivedType === 'custody' ? true : (derivedType ? false : data.isAdvance),
       statement: data.description || data.statement,
       notes: data.notes
     };
@@ -609,6 +634,58 @@ export const ApiClient = {
     return await this.request(`/land-parcels/${id}`, { method: 'DELETE' });
   },
 
+  // --- Land Parcel Documents (أوراق قطعة الأرض — تُحفظ على الهارد: جهاز > منطقة > قطعة) ---
+  async getLandParcelDocuments(parcelId) {
+    return await this.request(`/land-parcels/${parcelId}/documents`);
+  },
+
+  async uploadLandParcelDocument(parcelId, file) {
+    const formData = new FormData();
+    formData.append('file', file);
+    // ملحوظة: ممنوع Content-Type application/json هنا — المتصفح يضبط multipart تلقائياً
+    const headers = { ...this.getHeaders() };
+    delete headers['Content-Type'];
+    const url = `${API_BASE_URL}/land-parcels/${parcelId}/documents`;
+    const response = await fetch(url, { method: 'POST', headers, body: formData });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(json.message || json.error || `خطأ في رفع الملف (${response.status})`);
+      error.status = response.status;
+      error.code = json.code;
+      throw error;
+    }
+    return json.data !== undefined ? json.data : json;
+  },
+
+  async deleteLandParcelDocument(parcelId, fileName) {
+    return await this.request(`/land-parcels/${parcelId}/documents?file=${encodeURIComponent(fileName)}`, { method: 'DELETE' });
+  },
+
+  getLandParcelDocumentDownloadUrl(parcelId, fileName) {
+    return `${API_BASE_URL}/land-parcels/${parcelId}/documents/download?file=${encodeURIComponent(fileName)}`;
+  },
+
+  async downloadLandParcelDocument(parcelId, fileName) {
+    const url = this.getLandParcelDocumentDownloadUrl(parcelId, fileName);
+    const response = await fetch(url, { headers: this.getHeaders() });
+    if (!response.ok) {
+      const json = await response.json().catch(() => ({}));
+      const error = new Error(json.message || json.error || `تعذر تحميل الملف (${response.status})`);
+      error.status = response.status;
+      throw error;
+    }
+    const blob = await response.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+    return blob;
+  },
+
   // --- Clients Operations ---
   async getClients() {
     const list = await this.request('/clients');
@@ -806,6 +883,15 @@ export const ApiClient = {
     return await this.request(`/employees/${id}`, { method: 'DELETE' });
   },
 
+  /** كشف حساب عهدة موظف (حركات مرتبة برصيد تراكمي) — فلاتر from/to اختيارية YYYY-MM-DD */
+  async getEmployeeCustodyStatement(id, { from = '', to = '' } = {}) {
+    const qs = new URLSearchParams();
+    if (from) qs.set('from', from);
+    if (to) qs.set('to', to);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return await this.request(`/employees/${id}/custody-statement${suffix}`);
+  },
+
   // --- Settings Operations ---
   async getSettings() {
     return await this.request('/settings');
@@ -836,4 +922,3 @@ export const ApiClient = {
   }
 };
 
-console.log('[ApiClient] تم تحميل عميل الخادم المركزي (Central Backend API Client) بنجاح.');

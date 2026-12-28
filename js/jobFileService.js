@@ -113,23 +113,6 @@ export const JobFileService = {
   },
 
   /**
-   * دالة مطابقة لـ getAll للرجوع السريع
-   */
-  async getAllJobFiles() {
-    return await this.getAll();
-  },
-
-  /**
-   * جلب بيانات الأعمال التابعة لقطعة أرض معينة
-   * @param {number|string} landParcelId 
-   * @returns {Promise<Array>}
-   */
-  async getByLandParcel(landParcelId) {
-    const list = await this.getAll();
-    return list.filter(job => Number(job.landParcelId) === Number(landParcelId));
-  },
-
-  /**
    * جلب بيان أعمال بلمعرف
    * @param {number|string} id 
    * @returns {Promise<Object|null>}
@@ -140,7 +123,7 @@ export const JobFileService = {
       const list = await this.getAll();
       const found = list.find(j => Number(j.id) === numId);
       if (found) return found;
-    } catch (e) {}
+    } catch (e) { console.warn('[JobFileService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
     return await StorageManager.getRecordById(DB_CONSTANTS.STORES.JOB_FILES, numId);
   },
 
@@ -201,7 +184,6 @@ export const JobFileService = {
           jobStatement: serverCreated.jobStatement || serverCreated.statement || newRecord.jobStatement,
           statement: serverCreated.statement || serverCreated.jobStatement || newRecord.jobStatement
         };
-        await StorageManager.addRecord(DB_CONSTANTS.STORES.JOB_FILES, finalRecord).catch(() => {});
         return finalRecord;
       }
     } catch (e) {

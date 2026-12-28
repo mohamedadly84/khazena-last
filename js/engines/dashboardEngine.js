@@ -13,7 +13,6 @@
  */
 
 import { BalanceEngine } from './balanceEngine.js';
-import { VATEngine } from './vatEngine.js';
 
 export const DashboardEngine = {
   /**

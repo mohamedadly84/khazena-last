@@ -36,17 +36,13 @@ export const MESSAGES = {
   USER_DUPLICATE_USERNAME: 'اسم المستخدم موجود بالفعل، يرجى اختيار اسم آخر',
   USER_CANNOT_DELETE_LAST_ADMIN: 'لا يمكن حذف آخر مدير نظام (ADMIN) في البرنامج',
   USER_CANNOT_DEACTIVATE_LAST_ADMIN: 'لا يمكن تعطيل آخر مدير نظام (ADMIN) نشط في البرنامج',
-  USER_CANNOT_DEMOTE_LAST_ADMIN: 'لا يمكن خفض صلاحية آخر مدير نظام (ADMIN) في البرنامج',
   USER_NOT_FOUND: 'المستخدم غير موجود',
-  USER_DELETE_CONFIRM: 'هل أنت تأكد من رغبتك في حذف هذا المستخدم؟',
   USER_FULLNAME_REQUIRED: 'يرجى إدخال الاسم الكامل',
   USER_ROLE_REQUIRED: 'يرجى اختيار دور صالح للمستخدم',
-  NO_USERS_FOUND: 'لا يوجد مستخدمون مطبقون لشروط البحث',
   UNAUTHORIZED_ACCESS: 'غير مصرح لك بالوصول إلى هذه الشاشة',
   READONLY_PERMISSION_DENIED: 'حساب المشاهد (VIEWER) للعرض فقط ولا يملك صلاحية الإضافة أو التعديل أو الحذف أو الاستعادة',
   PASSWORD_RESET_SUCCESS: 'تم إعادة تعيين كلمة السر بنجاح',
   PASSWORD_MISMATCH: 'كلمتا السر غير متطابقتين',
-  PASSWORD_CONFIRM_REQUIRED: 'يرجى تأكيد كلمة السر الجديدة',
 
   // رسائل إدارة الإيرادات (Phase 4)
   INCOME_ADD_SUCCESS: 'تم حفظ الإيراد بنجاح',
@@ -58,7 +54,6 @@ export const MESSAGES = {
   AMOUNT_REQUIRED: 'يرجى إدخال المبلغ',
   AMOUNT_INVALID: 'يجب أن يكون المبلغ أكبر من صفر',
   NO_CATEGORIES_AVAILABLE: 'لا توجد تصنيفات إيرادات متاحة، يرجى إضافة تصنيف أولاً',
-  NO_INCOMES_FOUND: 'لا توجد إيرادات مسجلة حالياً',
 
   // رسائل إدارة المصروفات (Phase 5)
   EXPENSE_ADD_SUCCESS: 'تم حفظ المصروف بنجاح',
@@ -66,7 +61,6 @@ export const MESSAGES = {
   EXPENSE_DELETE_SUCCESS: 'تم حذف المصروف بنجاح',
   EXPENSE_DELETE_CONFIRM: 'هل أنت تأكد من رغبتك في حذف هذا المصروف؟',
   NO_EXPENSE_CATEGORIES_AVAILABLE: 'لا توجد تصنيفات مصروفات متاحة، يرجى إضافة تصنيف أولاً',
-  NO_EXPENSES_FOUND: 'لا توجد مصروفات مسجلة حالياً',
 
   // رسائل إدارة التصنيفات (Phase 6)
   CATEGORY_ADD_SUCCESS: 'تم حفظ التصنيف بنجاح',
@@ -76,21 +70,17 @@ export const MESSAGES = {
   CATEGORY_NAME_REQUIRED: 'يرجى إدخال اسم التصنيف',
   CATEGORY_DUPLICATE_NAME: 'اسم التصنيف موجود بالفعل في نفس النوع',
   CATEGORY_IN_USE: 'لا يمكن حذف هذا التصنيف لأنه مستخدم في عمليات مالية.',
-  NO_CATEGORIES_FOUND: 'لا توجد تصنيفات مسجلة حالياً',
 
   // رسائل كشف الحساب (Phase 7)
   DATE_RANGE_INVALID: 'تاريخ البداية (من تاريخ) لا يمكن أن يكون بعد تاريخ النهاية (إلى تاريخ)',
-  NO_STATEMENT_DATA: 'لا توجد بيانات ضمن معايير البحث.',
 
   // رسائل التقارير (Phase 8)
-  NO_REPORT_DATA: 'لا توجد بيانات مطابقة.',
 
   // رسائل النسخ الاحتياطي واستعادة البيانات (Phase 9)
   BACKUP_CREATE_SUCCESS: 'تم إنشاء وتنزيل النسخة الاحتياطية بنجاح.',
   BACKUP_RESTORE_SUCCESS: 'تمت استعادة البيانات بنجاح.',
   INVALID_BACKUP_FILE: 'ملف النسخة الاحتياطية غير صالح.',
   INCOMPATIBLE_BACKUP_VERSION: 'هذه النسخة الاحتياطية غير متوافقة مع إصدار البرنامج.',
-  RESTORE_CONFIRM_MSG: 'سيتم استبدال جميع البيانات الحالية، هل تريد المتابعة؟',
 
   // رسائل التصدير والطباعة (Phase 10)
   NO_EXPORT_DATA: 'لا توجد بيانات للتصدير.',
@@ -137,21 +127,17 @@ export const MESSAGES = {
   JOB_FILE_STATEMENT_REQUIRED: 'يرجى إدخال بيان الأعمال',
   JOB_FILE_PARCEL_REQUIRED: 'يرجى اختيار قطعة الأرض',
   JOB_FILE_CLIENT_REQUIRED: 'يرجى اختيار العميل',
-  JOB_FILE_REQUIRED: 'يرجى اختيار بيان الأعمال (Job File) الخاص بالعملية المالية',
   JOB_FILE_IN_USE: 'لا يمكن حذف بيان الأعمال لأنه مرتبط بمعاملات مالية (إيرادات أو مصروفات).',
 
   // رسائل وحدة إدارة الموظفين (خاص بالعهد والسلف)
   EMPLOYEE_ADD_SUCCESS: 'تم إضافة الموظف بنجاح',
   EMPLOYEE_UPDATE_SUCCESS: 'تم تعديل بيانات الموظف بنجاح',
   EMPLOYEE_DELETE_SUCCESS: 'تم حذف الموظف بنجاح',
-  EMPLOYEE_DELETE_CONFIRM: 'هل أنت تأكد من رغبتك في حذف هذا الموظف؟',
   EMPLOYEE_NAME_REQUIRED: 'يرجى إدخال اسم الموظف',
   EMPLOYEE_IN_USE: 'لا يمكن حذف الموظف لأنه مرتبط بمعاملات مالية (صرف عهدة أو تصفية عهدة).',
 
   // رسائل عامة
   LOGOUT_SUCCESS: 'تم تسجيل الخروج بنجاح',
-  FUTURE_FEATURE: 'هذه الشاشة سيتم تنفيذها في مرحلة لاحقة.',
   SYSTEM_ERROR: 'حدث خطأ غير متوقع في النظام، يرجى إعادة المحاولة'
 };
 
-console.log('[Messages] تم تحميل ملف الرسائل والنصوص الموحد بنجاح.');

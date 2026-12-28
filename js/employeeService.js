@@ -31,14 +31,17 @@ export const EmployeeService = {
    */
   async getAll() {
     try {
+      console.log('[EmployeeService] جاري الجلب من الخادم...');
       const list = await ApiClient.getEmployees();
-      if (Array.isArray(list)) {
+      if (Array.isArray(list) && list.length > 0) {
         return list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
       }
     } catch (e) {
-      console.warn('[EmployeeService] تعذر الجلب من الخادم، استخدام التخزين المحلي:', e.message);
+      console.error('[EmployeeService] فشل الجلب من الخادم، جاري التحويل للمحلي:', e.message);
     }
-    const list = await StorageManager.getAllFromStore(DB_CONSTANTS.STORES.EMPLOYEES);
+    
+    console.log('[EmployeeService] جاري الجلب من التخزين المحلي...');
+    const list = await StorageManager.getAllFromStore(DB_CONSTANTS.STORES.EMPLOYEES) || [];
     return list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
   },
 
@@ -53,7 +56,7 @@ export const EmployeeService = {
       const list = await this.getAll();
       const found = list.find(e => Number(e.id) === numId);
       if (found) return found;
-    } catch (e) {}
+    } catch (e) { console.warn('[EmployeeService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
     return await StorageManager.getRecordById(DB_CONSTANTS.STORES.EMPLOYEES, numId);
   },
 
@@ -81,7 +84,6 @@ export const EmployeeService = {
     try {
       const serverCreated = await ApiClient.createEmployee(newRecord);
       if (serverCreated && serverCreated.id) {
-        await StorageManager.addRecord(DB_CONSTANTS.STORES.EMPLOYEES, serverCreated).catch(() => {});
         return serverCreated;
       }
     } catch (e) {
@@ -153,6 +155,10 @@ export const EmployeeService = {
     try {
       await ApiClient.deleteEmployee(numId);
     } catch (e) {
+      // السيرفر هو الحارس النهائي: إن رفض الحذف لوجود عهد لموظف آخر/غير ظاهر محلياً لا نحذف محلياً
+      if (e && (e.status === 400 || (e.message && e.message.includes('لا يمكن حذف موظف')))) {
+        throw new Error(e.message || MESSAGES.EMPLOYEE_IN_USE);
+      }
       console.warn('[EmployeeService] تعذر الحذف عبر الخادم، الحذف المحلي:', e.message);
     }
 
@@ -160,4 +166,3 @@ export const EmployeeService = {
   }
 };
 
-console.log('[EmployeeService] تم تحميل وحدة إدارة الموظفين بنجاح.');

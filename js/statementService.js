@@ -74,4 +74,3 @@ export const StatementService = {
   }
 };
 
-console.log('[StatementService] تم تحميل وحدة خدمات كشف الحساب المستقلة بنجاح.');

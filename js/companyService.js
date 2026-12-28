@@ -58,7 +58,7 @@ export const CompanyService = {
           logo: record.value.logo || this.DEFAULT_COMPANY_INFO.logo
         };
       }
-    } catch (e) {}
+    } catch (e) { console.warn('[CompanyService] فشل الجلب عبر الخادم، استخدام التخزين المحلي:', e && e.message); }
 
     return { ...this.DEFAULT_COMPANY_INFO };
   },

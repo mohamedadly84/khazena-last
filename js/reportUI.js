@@ -23,6 +23,7 @@
  */
 
 import { ReportService } from './reportService.js';
+import { Utils } from './utils.js';
 import { MESSAGES } from './messages.js';
 import { UIManager } from './ui.js';
 
@@ -88,7 +89,7 @@ export const ReportUI = {
       let html = '<option value="all">جميع التصنيفات</option>';
       categories.forEach(cat => {
         const typeBadge = cat.type === 'income' ? ' [إيراد]' : ' [مصروف]';
-        html += `<option value="${cat.id}">${this.escapeHtml(cat.name)}${typeBadge}</option>`;
+        html += `<option value="${cat.id}">${Utils.escapeHtml(cat.name)}${typeBadge}</option>`;
       });
       categorySelect.innerHTML = html;
     } catch (error) {
@@ -176,7 +177,7 @@ export const ReportUI = {
         alertBox.textContent = error.message || MESSAGES.SYSTEM_ERROR;
         alertBox.style.display = 'block';
       } else {
-        this.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
+        UIManager.showToast(error.message || MESSAGES.SYSTEM_ERROR, 'danger');
       }
 
       tableHead.innerHTML = this.getTableHeaderHTML(reportType);
@@ -259,16 +260,16 @@ export const ReportUI = {
    */
   getTableRowHTML(reportType, item) {
     const formattedDate = this.formatDate(item.date);
-    const notesText = item.notes ? this.escapeHtml(item.notes) : '<span class="text-muted">-</span>';
+    const notesText = item.notes ? Utils.escapeHtml(item.notes) : '<span class="text-muted">-</span>';
 
     if (reportType === 'income' || reportType === 'expense') {
       const amountClass = reportType === 'income' ? 'amount-income' : 'amount-expense';
       return `
         <tr>
           <td><strong>${formattedDate}</strong></td>
-          <td><code class="code-op-number">${this.escapeHtml(item.operationNumber)}</code></td>
-          <td>${this.escapeHtml(item.categoryName)}</td>
-          <td>${this.escapeHtml(item.description)}</td>
+          <td><code class="code-op-number">${Utils.escapeHtml(item.operationNumber)}</code></td>
+          <td>${Utils.escapeHtml(item.categoryName)}</td>
+          <td>${Utils.escapeHtml(item.description)}</td>
           <td class="${amountClass}"><strong>${this.formatCurrency(item.amount)} ج.م</strong></td>
           <td>${notesText}</td>
         </tr>
@@ -284,10 +285,10 @@ export const ReportUI = {
       return `
         <tr>
           <td><strong>${formattedDate}</strong></td>
-          <td><code class="code-op-number">${this.escapeHtml(item.operationNumber)}</code></td>
+          <td><code class="code-op-number">${Utils.escapeHtml(item.operationNumber)}</code></td>
           <td><span class="badge-op-type ${typeBadgeClass}">${item.typeLabel}</span></td>
-          <td>${this.escapeHtml(item.categoryName)}</td>
-          <td>${this.escapeHtml(item.description)}</td>
+          <td>${Utils.escapeHtml(item.categoryName)}</td>
+          <td>${Utils.escapeHtml(item.description)}</td>
           <td class="amount-income">${incomeFormatted}</td>
           <td class="amount-expense">${expenseFormatted}</td>
           <td>${notesText}</td>
@@ -411,28 +412,6 @@ export const ReportUI = {
    * @param {string} str 
    * @returns {string}
    */
-  escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  },
 
-  /**
-   * عرض الإشعارات
-   * @param {string} message 
-   * @param {string} type 
-   */
-  showToast(message, type = 'info') {
-    if (UIManager && typeof UIManager.showToast === 'function') {
-      UIManager.showToast(message, type);
-    } else {
-      alert(message);
-    }
-  }
 };
 
-console.log('[ReportUI] تم تحميل ملف واجهة المستخدم المستقلة للتقارير بنجاح.');

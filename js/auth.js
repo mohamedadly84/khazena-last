@@ -149,6 +149,7 @@ export const AuthService = {
           username: authData.user.username,
           fullName: authData.user.username === 'admin' ? 'مدير النظام الافتراضي' : authData.user.username,
           role: authData.user.role,
+          permissions: Array.isArray(authData.user.permissions) ? authData.user.permissions : [],
           token: authData.token
         };
 
@@ -257,4 +258,3 @@ export const AuthService = {
   }
 };
 
-console.log('[AuthService] تم تحميل وحدة المصادقة المستقلة والآمنة (Salt + SHA-256 Web Crypto API) بنجاح.');
